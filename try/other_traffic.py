@@ -9,7 +9,7 @@ import threading
 import time
 from typing import Callable
 
-from common import FAR, HERE, OWN, OWN_ADDRESS, say, start, verdict, vx, wait_until
+from common import FAR, HERE, OWN, OWN_ADDRESS, STARTS, say, start, verdict, vx, wait_until
 
 GATEWAY, NARROW = "203.0.113.1", "198.51.100.2"
 SINK = """
@@ -129,7 +129,7 @@ def main() -> int:
     for name, peer, labels in (("own", "shared", OWN_ADDRESS), ("shared", "own", {})):
         options = ("--known-as", f"eth0={name}", "--egress", f"eth0=deny {FAR}/32 udp 9999")
         ids[name] = start(name, labels, "python3", "-c", code, name, FAR, NARROW, peer, options=options)
-    if not wait_until(lambda: len(done) == 2, 75):
+    if not wait_until(lambda: len(done) == 2, STARTS + 75):
         return verdict("OTHER TRAFFIC", False, f"all is tried on {done or 'none'} of two; heard so far:", told)
     public = greeted(ids["own"])
     before = dict(knocks["own"])
