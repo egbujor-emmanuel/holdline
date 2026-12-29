@@ -49,6 +49,7 @@ case ${1:-} in
   all) all "${2:-1}";;
   status) ssh -F /var/lib/rig/ssh_config 10.77.0.20 sudo holdline status;;
   down) holdline down || true; bash "$here/cluster/nodes.sh" gone;;
+  frozen) [ "${2:-}" != alone ] || holdline down; trial "$@";;
   moved|server_lost|crowded|cut_off|stalled|rough|labels|first_packet|other_traffic|speed|cost) trial "$@";;
   *) usage;;
 esac
