@@ -62,7 +62,7 @@ down() {
 # from, and their notes on the machines.
 tidy() {
   local id machines words
-  for id in $(cluster point list | jq -r '.points[] | select(.labels["holdline-on"] and (.labels["holdline-taking"] | not)) | .id'); do
+  for id in $(cluster point list | jq -r '.points[] | select((.labels["holdline-on"] or .labels["holdline-past"]) and (.labels["holdline-taking"] | not)) | .id'); do
     cluster point remove "$id" > /dev/null || echo "the point $id stays"
   done
   machines=$(cluster machine list)

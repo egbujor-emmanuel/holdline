@@ -4,6 +4,7 @@
 //! kept safe for a while falls silent for that while, and never says to the
 //! outside what a copy of it would not know.
 
+use std::collections::BTreeMap;
 use std::net::Ipv4Addr;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
@@ -21,6 +22,9 @@ use crate::queue::Queue;
 /// from it.
 pub const ON: &str = "holdline-on";
 pub const TAKING: &str = "holdline-taking";
+/// In the place of [`ON`] on a point that no takeover may begin from any more:
+/// the worker whose agent said so, and removes it.
+pub const PAST: &str = "holdline-past";
 
 const NAME: &str = "holdline";
 const PATIENCE: Duration = Duration::from_secs(20);
@@ -114,11 +118,13 @@ impl Keeper {
 async fn keep(client: Client, kept: Kept, tap: u32, queue: Queue, progress: Arc<Mutex<Progress>>) {
     // Where nothing was held until now, a point from before covers less than
     // what has been sent since, whichever worker it was taken on: no takeover
-    // may begin from one. Where an agent before this one has held it all
-    // along, its last point is good until the first of this one's is safe.
+    // may begin from one. They stay until a newer one is safe all the same:
+    // that shares most of its memory with them, and virtax would have to save
+    // it all again. Where an agent before this one has held it all along, its
+    // last point is good until the first of this one's is safe.
     if !queue.is_covered() {
-        until_done(&kept, "its older points are not removed", || {
-            forget_points(&client, &kept, Whose::Any)
+        until_done(&kept, "its older points still count", || {
+            retire_points(&client, &kept)
         })
         .await;
         until_done(&kept, "that it is held is not noted", async || {
@@ -312,28 +318,53 @@ async fn point_of(client: &Client, kept: &Kept) -> anyhow::Result<PointId> {
     }
 }
 
-/// Which of a machine's points are meant: those the agents took on this worker,
-/// or on any.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Whose {
-    Ours,
-    Any,
+/// Takes it off every point that the agents took of a machine that a takeover
+/// may begin from it, but for one that a takeover has begun from.
+///
+/// They are not removed here. A machine that comes back to a worker soon would
+/// have points there that never get ready: virtax gives up what only they had of
+/// its memory, while that worker takes it for saved and does not save it again.
+async fn retire_points(client: &Client, kept: &Kept) -> anyhow::Result<()> {
+    for point in points_of(client, kept).await? {
+        if let Some(labels) = retired(&point.labels, &kept.on) {
+            client.point(point.id).update().labels(labels).await?;
+        }
+    }
+    Ok(())
 }
 
-/// Removes points that the agents took of a machine, but for one that a
-/// takeover has begun from.
+/// The labels of a point once the agent on `by` has retired it, if it was not.
+fn retired(labels: &BTreeMap<String, String>, by: &str) -> Option<BTreeMap<String, String>> {
+    labels.contains_key(ON).then(|| {
+        let others = labels.iter().filter(|(label, _)| *label != ON);
+        others
+            .map(|(label, value)| (label.clone(), value.clone()))
+            .chain([(PAST.to_owned(), by.to_owned())])
+            .collect()
+    })
+}
+
+/// Whether the agents took the point with these labels.
+pub fn is_ours(labels: &BTreeMap<String, String>) -> bool {
+    [ON, PAST].iter().any(|label| labels.contains_key(*label))
+}
+
+/// Removes the points that the agent on this worker took of a machine or has
+/// retired, but for one that a takeover has begun from.
 ///
 /// One that is still being taken is left to settle first: virtax takes no other
 /// point of the machine for 30 seconds when one is removed under its hands. It
 /// may also be one that is never taken, and that goes after [`SETTLES`].
-pub async fn forget_points(client: &Client, kept: &Kept, whose: Whose) -> anyhow::Result<()> {
+pub async fn forget_points(client: &Client, kept: &Kept) -> anyhow::Result<()> {
     let begun = Instant::now();
     loop {
         let (open, settled): (Vec<Point>, Vec<Point>) = points_of(client, kept)
             .await?
             .into_iter()
             .filter(|point| {
-                whose == Whose::Any || point.labels.get(ON).is_some_and(|on| *on == kept.on)
+                [ON, PAST]
+                    .iter()
+                    .any(|label| point.labels.get(*label) == Some(&kept.on))
             })
             .partition(|point| point.state == PointState::Keeping);
         let waits = !open.is_empty() && begun.elapsed() < SETTLES;
@@ -360,13 +391,28 @@ async fn points_of(client: &Client, kept: &Kept) -> anyhow::Result<Vec<Point>> {
         .context("the points are not listed")?;
     Ok(points
         .into_iter()
-        .filter(|point| point.labels.contains_key(ON) && !point.labels.contains_key(TAKING))
+        .filter(|point| is_ours(&point.labels) && !point.labels.contains_key(TAKING))
         .collect())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_retired_point_is_still_ours_but_no_takeover_begins_from_it() {
+        let labels = |all: &[(&str, &str)]| -> BTreeMap<String, String> {
+            all.iter()
+                .map(|(label, value)| ((*label).to_owned(), (*value).to_owned()))
+                .collect()
+        };
+        let taken = labels(&[(ON, "worker-0"), ("team", "blue")]);
+        let past = retired(&taken, "worker-1").expect("it was not retired");
+        assert_eq!(past, labels(&[(PAST, "worker-1"), ("team", "blue")]));
+        assert!(is_ours(&taken) && is_ours(&past));
+        assert_eq!(retired(&past, "worker-0"), None);
+        assert!(!is_ours(&labels(&[("team", "blue")])));
+    }
 
     #[test]
     fn a_machine_speaks_once_a_point_is_safe_and_while_none_is_long_in_coming() {

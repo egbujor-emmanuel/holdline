@@ -22,7 +22,7 @@ use crate::queue::Queue;
 use crate::raw::Raw;
 use crate::run::ASK;
 use crate::view::{Given, Refused, Role, Stand, View, Whose, Word, stand};
-use crate::{host, keep, queue, state, wake};
+use crate::{host, queue, state, wake};
 
 /// A machine that comes is here within this time of its tap.
 const COMES: Duration = Duration::from_secs(30);
@@ -568,7 +568,7 @@ impl<'c> Node<'c> {
         let lives_on = there.is_some() && there == held.whose.as_deref();
         if let (Some(kept), Some(client), true) = (kept, self.client.borrow().clone(), lives_on) {
             tokio::spawn(async move {
-                if let Err(error) = forget_points(&client, &kept, keep::Whose::Ours).await {
+                if let Err(error) = forget_points(&client, &kept).await {
                     tracing::warn!(machine = %kept.machine, "its points stay: {error:#}");
                 }
             });
