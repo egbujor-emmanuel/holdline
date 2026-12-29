@@ -4,12 +4,12 @@ set -euo pipefail
 rig=/var/lib/rig; mkdir -p $rig; cd $rig
 release=https://storage.googleapis.com/virtax-releases/releases/$VIRTAX
 fetch() { # file: from virtax's release, checked against its sums
-  curl -fsS --retry 3 -O "$release/$1"; curl -fsS "$release/SHA256SUMS" | grep " $1\$" | sha256sum -c --quiet
+  curl -fsS --retry 6 --retry-all-errors -O "$release/$1"; curl -fsS --retry 6 --retry-all-errors "$release/SHA256SUMS" | grep " $1\$" | sha256sum -c --quiet
 }
 image() {
   local base=https://cloud-images.ubuntu.com/noble/current f=noble-server-cloudimg-amd64.img
   [ -f $f ] && return
-  curl -fsS --retry 3 -o $f.part $base/$f; curl -fsS $base/SHA256SUMS | grep "\*$f\$" | sed "s/$f/$f.part/" | sha256sum -c --quiet; mv $f.part $f
+  curl -fsS --retry 6 --retry-all-errors -o $f.part $base/$f; curl -fsS --retry 6 --retry-all-errors $base/SHA256SUMS | grep "\*$f\$" | sed "s/$f/$f.part/" | sha256sum -c --quiet; mv $f.part $f
 }
 programs() {
   fetch virtax-install-linux-x86_64; install -m755 virtax-install-linux-x86_64 virtax-install
