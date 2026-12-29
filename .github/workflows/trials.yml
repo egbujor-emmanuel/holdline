@@ -1,20 +1,41 @@
-# The whole of it on GitHub's own machine: five virtual servers, virtax by its own installer, Holdline on top, and every fault.
-# In a fork: Actions, then "trials", then "Run workflow".
+# The whole of it on GitHub's own machines: five virtual servers, virtax by its own installer, Holdline on top, and every fault.
+# In a fork: Actions, then "trials", then "Run workflow". With "all", each trial has a machine of its own.
 name: trials
 on:
   workflow_dispatch:
     inputs:
       trial:
-        description: One trial with all it says, or all of them with a line for each
+        description: One trial, or all of them side by side
         type: choice
         default: server_lost
         options: [server_lost, all, moved, cut_off, stalled, crowded, rough planned, rough stopped, rough removed, rough queued, rough copied, labels, first_packet, other_traffic, speed, cost]
+      times:
+        description: How many times each
+        default: "1"
 permissions:
   contents: read
 jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      trials: ${{ steps.plan.outputs.trials }}
+    steps:
+      - id: plan
+        env:
+          TRIAL: ${{ inputs.trial }}
+        run: |
+          all='["server_lost","moved","cut_off","stalled","crowded","rough planned","rough stopped","rough removed","rough queued","rough copied","labels","first_packet","other_traffic","speed","cost"]'
+          [ "$TRIAL" = all ] || all=$(jq -cn --arg one "$TRIAL" '[$one]')
+          echo "trials=$all" >> "$GITHUB_OUTPUT"
   trials:
+    needs: plan
+    name: ${{ matrix.trial }}
     runs-on: ubuntu-24.04
     timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        trial: ${{ fromJSON(needs.plan.outputs.trials) }}
     steps:
       - uses: actions/checkout@v7
       - name: Room for five servers
@@ -27,25 +48,33 @@ jobs:
         run: sudo try/run.sh up
       - name: Break things
         env:
-          TRIAL: ${{ inputs.trial }}
+          TRIAL: ${{ matrix.trial }}
+          TIMES: ${{ inputs.times }}
         run: |
-          set -o pipefail
-          # shellcheck disable=SC2086 # a trial and its word
-          sudo try/run.sh $TRIAL | tee trial.txt
+          mkdir -p said; failed=0
+          for n in $(seq "$TIMES"); do
+            log="said/${TRIAL// /-}-$n.log"
+            # shellcheck disable=SC2086 # a trial and its word
+            sudo try/run.sh $TRIAL 2>&1 | tee "$log"
+            [ "${PIPESTATUS[0]}" = 0 ] || failed=1
+          done
+          { echo "\`\`\`"; grep -hE "PASSED|FAILED|longest silence|own/shared|answer takes|work without" said/*.log | cut -c1-200; echo "\`\`\`"; } >> "$GITHUB_STEP_SUMMARY"
+          exit $failed
       - name: Who has which address
         if: always()
         run: sudo try/run.sh status || true
-      - name: Show it
+      - name: Name for the logs
         if: always()
-        run: '{ echo "\`\`\`"; cut -c1-200 trial.txt; echo "\`\`\`"; } >> "$GITHUB_STEP_SUMMARY"'
-      - name: Everything they said
+        id: name
+        env:
+          TRIAL: ${{ matrix.trial }}
+        run: echo "name=${TRIAL// /-}" >> "$GITHUB_OUTPUT"
+      - name: Everything it said
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: logs
-          path: |
-            trial.txt
-            /var/lib/rig/logs
+          name: ${{ steps.name.outputs.name }}
+          path: said
           if-no-files-found: ignore
   checks:
     runs-on: ubuntu-24.04
