@@ -241,8 +241,10 @@ impl Programs {
         }
         let mut joined = self.hash::<u32, u32>(name::JOINED)?;
         joined.insert(&queue.out, &tap, 0)?;
-        joined.insert(&tap, &queue.into, 0)?;
-        self.hook("hold", tap, TcAttachType::Ingress, &format!("hold_{tap}"))
+        // Joined last: `leave` takes a tap that is joined for one that is held.
+        self.hook("hold", tap, TcAttachType::Ingress, &format!("hold_{tap}"))?;
+        let mut joined = self.hash::<u32, u32>(name::JOINED)?;
+        Ok(joined.insert(&tap, &queue.into, 0)?)
     }
 
     /// Has the packets that wait in a queue counted, from none.

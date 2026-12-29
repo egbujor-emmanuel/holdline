@@ -121,6 +121,7 @@ impl Ingress {
             let owned = Owned {
                 public: address.octets(),
                 carrier: [0; 4],
+                kept: 0,
             };
             (given.private, owned)
         });

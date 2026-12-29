@@ -65,6 +65,13 @@ pub fn is_at_its_tap(ctx: &TcContext, machine: Address) -> bool {
     net(machine).is_some_and(|net| net.kind == place::HERE && net.place == here(ctx))
 }
 
+/// Whether `machine` is at a tap here that no queue is joined to.
+pub fn is_at_a_bare_tap(machine: Address) -> bool {
+    // SAFETY: as in owned.
+    net(machine)
+        .is_some_and(|net| net.kind == place::HERE && unsafe { JOINED.get(&net.place) }.is_none())
+}
+
 /// The device joined to the one this packet is at: a kept machine's queue by
 /// its tap, and its tap by the queue's other end.
 pub fn other_end(ctx: &TcContext) -> Option<u32> {

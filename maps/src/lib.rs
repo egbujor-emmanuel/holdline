@@ -31,6 +31,9 @@ pub struct Owned {
     /// to. All zero while none does: then what the machine sends is dropped,
     /// never sent under another address.
     pub carrier: Address,
+    /// Not zero for a kept machine on a worker: what it sends leaves only from
+    /// a tap that has a queue, be there an agent to see to that or not.
+    pub kept: u32,
 }
 
 /// An address this ingress node knows of, by the address.
@@ -126,7 +129,8 @@ pub mod count {
     pub const TOO_MANY: u32 = 17;
     pub const NOT_HERE: u32 = 18;
     pub const NOT_IPV4: u32 = 19;
-    pub const MOST: u32 = 20;
+    pub const NOT_HELD: u32 = 20;
+    pub const MOST: u32 = 21;
 
     pub const NAMES: [&str; MOST as usize] = [
         "left the machine",
@@ -149,6 +153,7 @@ pub mod count {
         "dropped: too many wait already",
         "dropped: came for a machine that has no address of its own here",
         "dropped: the host's own, and not IPv4",
+        "dropped: its machine is kept, and not held yet",
     ];
 }
 

@@ -14,6 +14,11 @@ pub fn leave(ctx: &TcContext) -> i32 {
     let Some(owned) = maps::owned(packet.ip.source) else {
         return dropped(count::NOT_OWNED);
     };
+    // A copy may run here before an agent has seen it, above all when the agent
+    // that made it was killed. Whatever it said then no point would cover.
+    if owned.kept != 0 && maps::is_at_a_bare_tap(packet.ip.source) {
+        return dropped(count::NOT_HELD);
+    }
     if owned.carrier == [0; 4] {
         return dropped(count::NO_CARRIER);
     }

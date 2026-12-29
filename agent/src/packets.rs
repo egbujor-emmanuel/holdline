@@ -333,6 +333,7 @@ fn what_a_machine_sends_leaves_only_under_an_address_that_a_node_carries() {
     let owned = |carrier| Owned {
         public: PUBLIC,
         carrier,
+        kept: 0,
     };
     bench.put(name::MACHINES, PRIVATE, owned([0; 4]));
     assert_eq!(bench.run("leave", &sent).0, SHOT);
@@ -340,6 +341,28 @@ fn what_a_machine_sends_leaves_only_under_an_address_that_a_node_carries() {
     bench.put(name::MACHINES, PRIVATE, owned([10, 77, 0, 30]));
     assert_eq!(bench.run("leave", &sent).0, REDIRECT);
     assert_eq!(bench.counted(count::LEFT), 1);
+}
+
+#[test]
+#[ignore = "loads packet programs: run as root with --include-ignored"]
+fn a_kept_machine_says_nothing_from_a_tap_without_a_queue() {
+    let mut bench = Bench::new("bare");
+    let sent = framed(&segment((PRIVATE, 45_678), (FAR, 443), TCP, ACK));
+    let owned = |kept| Owned {
+        public: PUBLIC,
+        carrier: [10, 77, 0, 30],
+        kept,
+    };
+    bench.places(PRIVATE, HERE, place::HERE);
+    bench.put(name::MACHINES, PRIVATE, owned(1));
+    assert_eq!(bench.run("leave", &sent).0, SHOT);
+    assert_eq!(bench.counted(count::NOT_HELD), 1);
+    bench.put(name::MACHINES, PRIVATE, owned(0));
+    assert_eq!(bench.run("leave", &sent).0, REDIRECT, "it need not be held");
+    bench.put(name::MACHINES, PRIVATE, owned(1));
+    bench.put(name::JOINED, HERE, QUEUE);
+    assert_eq!(bench.run("leave", &sent).0, REDIRECT, "it was held");
+    assert_eq!(bench.counted(count::NOT_HELD), 1);
 }
 
 #[test]

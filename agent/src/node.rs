@@ -313,6 +313,7 @@ impl<'c> Node<'c> {
                 let owned = Owned {
                     public: address.octets(),
                     carrier,
+                    kept: given.keep.into(),
                 };
                 (given.private, owned)
             })
