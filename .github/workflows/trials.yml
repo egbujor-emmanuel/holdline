@@ -8,7 +8,7 @@ on:
         description: One trial, or all of them side by side
         type: choice
         default: server_lost
-        options: [server_lost, all, moved, cut_off, stalled, crowded, rough planned, rough stopped, rough removed, rough queued, rough copied, labels, first_packet, other_traffic, speed, cost, look stock, look own, look quiet, look noisy, look quiet point, look quiet labels, look quiet ports, look noisy point, look noisy waiting, look noisy point+labels+ports+waiting]
+        options: [server_lost, all, moved, cut_off, stalled, crowded, rough planned, rough stopped, rough removed, rough queued, rough copied, labels, first_packet, other_traffic, speed, cost, look stock, look own, look_slow, look quiet, look noisy, look quiet point, look quiet labels, look quiet ports, look noisy point, look noisy waiting, look noisy point+labels+ports+waiting]
       times:
         description: How many times each
         default: "1"
@@ -26,6 +26,7 @@ jobs:
         run: |
           all='["server_lost","moved","cut_off","stalled","crowded","rough planned","rough stopped","rough removed","rough queued","rough copied","labels","first_packet","other_traffic","speed","cost"]'
           [ "$TRIAL" = all ] || all=$(jq -cn --arg one "$TRIAL" '[$one]')
+          [ "$TRIAL" != look_slow ] || all=$(jq -cn '[range(16)|"look_slow \(.)"]')
           echo "trials=$all" >> "$GITHUB_OUTPUT"
   trials:
     needs: plan
@@ -37,6 +38,8 @@ jobs:
       matrix:
         trial: ${{ fromJSON(needs.plan.outputs.trials) }}
     steps:
+      - run: grep -m1 "model name" /proc/cpuinfo; case "$T" in look_slow*) grep -q 7763 /proc/cpuinfo;; esac
+        env: {T: "${{ matrix.trial }}"}
       - uses: actions/checkout@v7
       - name: Room for five servers
         run: |
