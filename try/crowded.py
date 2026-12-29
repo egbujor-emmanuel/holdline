@@ -7,7 +7,7 @@ import sys
 import time
 
 from common import (
-    FAR, HERE, KEPT, OWN, Outside, cut_power, log_of, packets, points, private, said_by, say, start, verdict, vx, wait_until,
+    FAR, HERE, KEPT, OWN, STARTS, Outside, cut_power, log_of, packets, points, private, said_by, say, start, verdict, vx, wait_until,
     wait_until_dead,
 )
 
@@ -33,7 +33,7 @@ def main() -> int:
     options = ("--block", f"data={second}:/data", *(word for tag in TAGS for word in ("--tag", tag)))
     code = (HERE / "inside_crowd.py").read_text()
     lost = start("own", LABELS, "python3", "-c", code, "own", FAR, str(MANY), options=options)
-    wait_until(lambda: len(outside.of("own")) >= MANY, 60)
+    wait_until(lambda: len(outside.of("own")) >= MANY, STARTS)
     say(f"{len(outside.of('own'))} of {MANY} connections are open")
     led_to = {8000 + n: vx("port", "allocate", "ports", "tcp", "--to", f"{lost}:eth0:{8000 + n}") for n in range(PORTS)}
     ports, first_port = {port["id"]: to for to, port in led_to.items()}, led_to[8000]

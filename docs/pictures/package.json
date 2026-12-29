@@ -1,0 +1,1 @@
+{ "private": true, "type": "module", "scripts": { "make": "node make.mjs" }, "dependencies": { "@fontsource-variable/gabarito": "5.2.8", "playwright-core": "1.57.0" } }

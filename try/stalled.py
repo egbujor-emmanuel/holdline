@@ -37,7 +37,8 @@ def main() -> int:
     after = outside.phase("the 15 s after that", begin, "own")["own"]
     quiet = was_quiet(since, goes_on)
     on("worker-0", "sudo systemctl stop notes")
-    say("the agent on worker-0 says:\n" + log_of("worker-0", 90))
+    for worker in ("worker-0", "worker-1"):
+        say(f"the agent on {worker} says:\n" + log_of(worker, 90))
     went_on = copied and lost.well and after.well
     return verdict("STALLED", went_on and quiet, f"connections held: {went_on}; the old one is quiet: {quiet}")
 

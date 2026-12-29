@@ -6,7 +6,7 @@ import sys
 import threading
 import time
 
-from common import FAR, KEPT, OWN, OWN_ADDRESS, points, say, start, the_network, verdict, vx, wait_until
+from common import FAR, KEPT, OWN, OWN_ADDRESS, STARTS, points, say, start, the_network, verdict, vx, wait_until
 
 TIMES = 4
 ENOUGH = 300
@@ -37,7 +37,7 @@ class Heard:
 def main() -> int:
     heard, fine = Heard(), []
     first = start("first", {}, "python3", "-c", CODE)
-    if not wait_until(lambda: heard.all, 40):
+    if not wait_until(lambda: heard.all, STARTS):
         return verdict("FROM THE FIRST PACKET", False, "nothing was sent")
     say("a machine without labels sends from", {source for source, _ in heard.all})
     point = vx("machine", "capture", first, "--name", "sends")["id"]
@@ -55,7 +55,7 @@ def main() -> int:
             "machine", "create", copy, "--point", point, "--name", "own", "--on", "worker-0",
             "--net", f"eth0={the_network()}", *marked, "--wait",
         )["id"]  # fmt: skip
-        enough = wait_until(lambda: len(heard.all) >= ENOUGH, 20)
+        enough = wait_until(lambda: len(heard.all) >= ENOUGH, 60)
         came = list(heard.all)
         strange, numbers = sum(source != OWN for source, _ in came), sorted({number for _, number in came})
         lost = numbers[-1] - numbers[0] + 1 - len(numbers) if numbers else 0

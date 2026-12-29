@@ -1,0 +1,107 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Holdline, drawn</title>
+<style>
+@font-face { font-family: Gabarito; src: url(node_modules/@fontsource-variable/gabarito/files/gabarito-latin-wght-normal.woff2); font-weight: 400 900 }
+html, body { margin: 0; background: #dce4ee } svg { display: block; font-family: Gabarito }
+</style><svg id="s" viewBox="0 0 1280 640" width="1280" height="640" xmlns="http://www.w3.org/2000/svg"></svg>
+<script type="module">
+// Every picture is a function of time and of the figures in ../../results: nothing here is typed by hand but the drawing.
+const PAPER = '#dce4ee', INK = '#10263f', RED = '#e2402b', YELLOW = '#f6b62c', OFF = '#a9b7c8', WHITE = '#fff';
+const S = document.querySelector('#s'), clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), ease = t => t * t * (3 - 2 * t);
+const part = (t, a, b) => ease(clamp((t - a) / (b - a))), mix = (a, b, k) => a + (b - a) * k;
+const text = (x, y, words, size, { fill = INK, weight = 500, anchor = 'start', o = 1 } = {}) => o <= 0 ? '' : `<text x="${x}" y="${y}" font-size="${size}" font-weight="${weight}" fill="${fill}" text-anchor="${anchor}" opacity="${o}" letter-spacing="${size > 30 ? -.6 : 0}">${words}</text>`;
+const box = (x, y, w, h, fill, { r = 0, stroke = 'none', sw = 0, o = 1 } = {}) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}" opacity="${o}"/>`;
+
+/** A cord from a to b. `coil` 0 is a line, 1 a telephone cord; `sag` lets it hang. */
+function cord([x1, y1], [x2, y2], { coil = 0, sag = 0, from = 0, to = 1, colour = RED, width = 3.4, o = 1 } = {}) {
+  if (o <= 0 || to <= from) return '';
+  const n = 260, turns = 15, size = 9 * coil, pts = [];
+  for (let i = 0; i <= n; i++) {
+    const k = mix(from, to, i / n), s = k * k * (3 - 2 * k), hold = Math.min(1, k * 7, (1 - k) * 7), a = k * turns * 2 * Math.PI;
+    pts.push(`${(mix(x1, x2, k) + Math.cos(a) * size * hold * 1.25).toFixed(1)} ${(mix(y1, y2, s) + Math.sin(a) * size * hold + Math.sin(k * Math.PI) * sag).toFixed(1)}`);
+  }
+  return `<path d="M${pts.join('L')}" fill="none" stroke="${colour}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round" opacity="${o}"/>`;
+}
+/** What is said, on its way along a cord. */
+const said = ([x1, y1], [x2, y2], t, { colour = RED, o = 1, back = false } = {}) => o <= 0 ? '' : [0, .5].map(d => { let k = (t * .55 + d) % 1; if (back) k = 1 - k; const s = k * k * (3 - 2 * k); return `<circle cx="${mix(x1, x2, k)}" cy="${mix(y1, y2, s)}" r="5" fill="${colour}" opacity="${o * Math.min(1, k * 8, (1 - k) * 8)}"/>`; }).join('');
+
+function server(x, y, name, on, note = '') {
+  const c = on > .5 ? WHITE : OFF;
+  return box(x, y, 470, 176, c, { r: 14 }) + `<circle cx="${x + 28}" cy="${y + 30}" r="8" fill="${on > .5 ? '#2f9e6e' : INK}"/>` + text(x + 48, y + 37, name, 22, { weight: 600 }) + text(x + 446, y + 37, note, 20, { anchor: 'end' });
+}
+const machine = (x, y, words, sub, fill, o = 1) => o <= 0 ? '' : `<g opacity="${o}">${box(x, y, 196, 92, fill, { r: 12 })}${text(x + 18, y + 40, words, 25, { fill: WHITE, weight: 700 })}${text(x + 18, y + 68, sub, 18, { fill: WHITE })}</g>`;
+
+const SCENES = {
+  /** The whole of it: two machines, one power cut. */
+  play(t, D) {
+    const CUT = 1.7, SAVED = 3.0, BACK = 4.3, off = t >= CUT, A = [46, 44], B = [46, 330], ring = [700, 0], wall = 1032;
+    const home = i => [A[0] + 446, A[1] + 100 + i * 9], next = i => [B[0] + 446, B[1] + 74 + i * 9], hook = i => [ring[0], 300 + i * 13], bank = i => [wall, 312 + i * 13];
+    const away = part(t, CUT, CUT + .5) * (1 - part(t, BACK + .35, BACK + .85)), drop = clamp((t - CUT) / .9);
+    let g = box(0, 0, 1280, 640, PAPER);
+    g += server(...A, 'Server 1', off ? 0 : 1, off ? 'no power' : '') + server(...B, 'Server 2', 1);
+    // The far side: it lets in one address, and has six connections open to each.
+    g += box(wall, 150, 206, 300, INK, { r: 14 }) + text(wall + 24, 192, 'The bank', 25, { fill: WHITE, weight: 700 }) + text(wall + 24, 252, off ? 'line dead' : 'from 10.77.0.20', 20, { fill: '#c6d2e0' }) + text(wall + 24, 352, 'from 203.0.113.50', 20, { fill: WHITE, weight: 600 }) + text(wall + 24, 378, away > .5 ? 'on hold' : 'still talking', 20, { fill: YELLOW, weight: 600, o: off ? 1 : 0 });
+    // virtax as it is: the lines end with the server.
+    for (let i = 0; i < 6; i++) {
+      const a = [A[0] + 446, A[1] + 58 + i * 5.4], b = [wall, 226 + i * 7], fall = drop * drop * 420;
+      const mid = cord(a, b, { colour: INK, width: 2.6, to: off ? .5 - .02 * i : 1, sag: off ? fall * .5 : 0, o: 1 - part(t, CUT + .3, CUT + 1) });
+      const rest = off ? cord(a, b, { colour: INK, width: 2.6, from: .52 - .02 * i, sag: fall * .5, o: 1 - part(t, CUT + .3, CUT + 1) }) : '';
+      g += mid + rest + (off ? '' : said(a, b, t + i * .31, { colour: INK, back: i % 2 }));
+    }
+    // With Holdline: the ingress node keeps the far end's half.
+    for (let i = 0; i < 6; i++) {
+      const reach = part(t, BACK, BACK + .45), left = t < BACK ? home(i) : next(i), k = off ? (t < BACK ? 0 : reach) : 1;
+      g += cord(hook(i), left, { to: k }) + cord(hook(i), bank(i), { coil: away });
+      if (!off || t > BACK + .8) g += said(hook(i), left, t + i * .27, { back: i % 2 }) + said(hook(i), bank(i), t + i * .27, { back: !(i % 2) });
+    }
+    g += `<rect x="${ring[0] - 13}" y="280" width="26" height="106" rx="13" fill="${INK}"/>`;
+    g += text(ring[0], 420, 'Holdline', 23, { anchor: 'middle', weight: 700 }) + text(ring[0], 444, away > .5 ? 'keeps the line' : 'at the way out', 19, { anchor: 'middle' });
+    // The machines, and the point the copy starts from.
+    const gone = 1 - part(t, CUT, CUT + .35);
+    g += machine(A[0] + 24, A[1] + 62, 'Plain', 'virtax as it is', INK, .25 + .75 * gone) + machine(A[0] + 238, A[1] + 62, 'Held', 'with Holdline', RED, .25 + .75 * gone);
+    const go = part(t, SAVED, BACK - .2), px = 296, py = mix(248, B[1] + 108, go);
+    g += `<g opacity="${1 - part(t, BACK - .2, BACK)}"><rect x="${mix(px, B[0] + 316, go)}" y="${py}" width="40" height="40" rx="8" fill="${YELLOW}"/></g>` + text(px + 50, 275, 'its last snapshot', 20, { o: 1 - part(t, SAVED, SAVED + .3) });
+    g += machine(B[0] + 238, B[1] + 62, 'Held', 'the same machine', RED, part(t, BACK - .25, BACK));
+    // The clock is the run's own.
+    const clock = t < CUT ? 0 : D.silence * clamp((t - CUT) / (BACK + .6 - CUT));
+    const line = t < CUT ? 'Two machines, six open connections each.' : t < SAVED ? 'Their server loses power.' : t < BACK ? 'Nobody hangs up.' : 'Same machine, same address, same six connections.';
+    g += text(46, 580, line, 42, { weight: 700 }) + (off ? text(1238, 580, `${clock.toFixed(1)} s`, 42, { weight: 700, anchor: 'end', fill: RED }) : '');
+    const end = part(t, BACK + .7, BACK + 1);
+    return g + text(A[0] + 24, 275, 'Plain: 0 of 6 are left', 23, { weight: 600, o: part(t, CUT + .8, CUT + 1.1) }) + text(B[0] + 24, B[1] + 160, 'Held: 6 of 6 go on', 23, { weight: 600, fill: RED, o: end });
+  },
+  /** Why it can go on: what waits, what is safe, and what is said again. */
+  how() {
+    const W = 392, X = i => 32 + i * 412, Y = 96, line = 282;
+    let g = box(0, 0, 1280, 640, PAPER) + text(32, 60, 'Nothing is said before it is safe', 38, { weight: 700 });
+    const words = (x, y, n, o = 1) => [0, 1, 2].slice(0, n).map(i => `<g opacity="${o}">${box(x + i * 44, y - 15, 36, 30, RED, { r: 7 })}${text(x + i * 44 + 18, y + 7, i + 1, 20, { fill: WHITE, weight: 700, anchor: 'middle' })}</g>`).join('');
+    const snap = (x, y, label) => box(x, y, 54, 54, YELLOW, { r: 10 }) + text(x + 27, y + 36, label, 24, { weight: 700, anchor: 'middle' });
+    const step = (i, title, a, b, c) => box(X(i), Y, W, 512, WHITE, { r: 16 }) + `<circle cx="${X(i) + 38}" cy="${Y + 40}" r="18" fill="${INK}"/>` + text(X(i) + 38, Y + 48, i + 1, 22, { fill: WHITE, weight: 700, anchor: 'middle' }) + text(X(i) + 68, Y + 49, title, 26, { weight: 700 }) + [a, b, c].map((s, k) => text(X(i) + 24, Y + 408 + k * 28, s, 20.5)).join('');
+    const small = (x, y, name, fill, o = 1) => `<g opacity="${o}">${box(x, y, 104, 78, fill, { r: 12 })}${text(x + 52, y + 46, name, 22, { fill: WHITE, weight: 700, anchor: 'middle' })}</g>`;
+    const far = x => box(x, line - 68, 66, 136, INK, { r: 10 }) + text(x + 33, line + 7, 'Bank', 19, { fill: WHITE, weight: 700, anchor: 'middle' });
+    // 1: it waits.
+    g += step(0, 'It waits', 'What the machine sends is held at', 'the server\u2019s edge, before anybody', 'outside has heard it.');
+    g += small(X(0) + 24, line - 39, 'Held', RED) + cord([X(0) + 128, line], [X(0) + 262, line], { coil: .95, width: 4 }) + box(X(0) + 258, line - 40, 14, 80, INK, { r: 7 }) + words(X(0) + 134, line - 46, 3) + far(X(0) + 302) + text(X(0) + 196, line + 52, 'on hold', 20, { anchor: 'middle', weight: 600 });
+    // 2: it is safe, and goes.
+    g += step(1, 'A snapshot, then it goes', 'virtax saves the whole machine to', 'storage the servers share. Only then', 'is what it said let out.');
+    g += small(X(1) + 24, line - 39, 'Held', RED) + cord([X(1) + 128, line], [X(1) + 302, line], { width: 4 }) + words(X(1) + 150, line - 46, 3) + far(X(1) + 302) + cord([X(1) + 76, line + 40], [X(1) + 76, line + 112], { colour: YELLOW, width: 5 }) + snap(X(1) + 49, line + 108, '3') + text(X(1) + 118, line + 142, 'remembers 1, 2 and 3', 20, { weight: 600 });
+    // 3: the copy says it again.
+    g += step(2, 'The server is lost', 'A copy starts from that snapshot. It', 'remembers everything the bank ever', 'heard, so to the bank it is the same.');
+    g += small(X(2) + 24, line - 100, 'Held', OFF) + text(X(2) + 142, line - 54, 'no power', 20, { weight: 600 }) + small(X(2) + 24, line + 6, 'Held', RED) + cord([X(2) + 128, line + 45], [X(2) + 302, line + 36], { width: 4 }) + words(X(2) + 160, line - 14, 3) + far(X(2) + 302) + cord([X(2) + 76, line + 118], [X(2) + 76, line + 86], { colour: YELLOW, width: 5 }) + snap(X(2) + 49, line + 108, '3') + text(X(2) + 118, line + 142, 'the copy starts here', 20, { weight: 600 });
+    return g;
+  },
+  /** Every run of every fault: how long the longest silence was. One dot is one run. */
+  runs(_, D) {
+    const rows = D.runs, H = 118 + rows.length * 46 + 70, x0 = 520, x1 = 1010, most = Math.ceil(Math.max(...rows.flatMap(r => r.own)) / 10) * 10, X = v => x0 + (x1 - x0) * v / most;
+    S.setAttribute('viewBox', `0 0 1280 ${H}`); S.setAttribute('height', H);
+    let g = box(0, 0, 1280, H, WHITE) + text(32, 50, D.runsTitle, 32, { weight: 700 });
+    g += `<circle cx="${x0 + 6}" cy="82" r="7" fill="${RED}"/>` + text(x0 + 22, 89, 'one run with Holdline: its longest silence, in seconds', 19) + text(1070, 89, 'virtax as it is', 19);
+    for (let v = 0; v <= most; v += 10) g += `<line x1="${X(v)}" x2="${X(v)}" y1="106" y2="${H - 58}" stroke="#d3dce7" stroke-width="1"/>` + text(X(v), H - 32, v ? v : '0 s', 19, { anchor: 'middle' });
+    rows.forEach((r, i) => {
+      const y = 132 + i * 46; g += text(x0 - 22, y + 7, r.name, 21, { anchor: 'end', weight: 500 });
+      g += `<line x1="${X(Math.min(...r.own))}" x2="${X(Math.max(...r.own))}" y1="${y}" y2="${y}" stroke="${RED}" stroke-width="2" opacity=".35"/>` + r.own.map(v => `<circle cx="${X(v)}" cy="${y}" r="7" fill="${RED}" stroke="${WHITE}" stroke-width="2"/>`).join('') + text(1070, y + 7, r.plain, 20, { weight: 600 });
+    });
+    return g;
+  },
+};
+window.draw = (scene, t, data) => { S.innerHTML = SCENES[scene](t, data); };
+window.ready = document.fonts.load('700 40px Gabarito').then(() => true);
+</script></html>

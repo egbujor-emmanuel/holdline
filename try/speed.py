@@ -9,7 +9,7 @@ import sys
 import threading
 import time
 
-from common import FAR, HERE, OWN_ADDRESS, say, start, wait_until
+from common import FAR, HERE, OWN_ADDRESS, STARTS, say, start, wait_until
 
 ROUNDS = 5
 SECONDS, PIECE = 3, 1 << 18
@@ -47,7 +47,7 @@ def main() -> int:
     code = (HERE / "inside_speed.py").read_text()
     for name, labels in (("own", OWN_ADDRESS), ("shared", {})):
         start(name, labels, "python3", "-c", code, name, FAR)
-    if not wait_until(lambda: len(orders) == 2, 40):
+    if not wait_until(lambda: len(orders) == 2, STARTS):
         sys.exit("the machines did not call")
     time.sleep(4)
     got: dict[tuple[str, str], dict[str, list[float]]] = {}

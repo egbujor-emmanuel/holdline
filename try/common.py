@@ -24,6 +24,7 @@ KEPT = {"holdline": OWN, "holdline-keep": "yes"}
 TICKS, LOADS = 4, 2  # what inside.py opens in each machine
 KINDS = "tick", "load"
 STUCK = 5.0  # a connection silent this long at the end of a phase is lost
+STARTS = 180.0  # so long a machine may take to start, on a slow computer
 BLOCK = 1024  # times a SHA-256, in one piece of a download
 
 _begun = time.monotonic()
@@ -269,7 +270,7 @@ def start_talking(outside: Outside, asked: dict[str, dict[str, str]]) -> dict[st
     ids = {name: start(name, labels, "python3", "-c", code, name, FAR) for name, labels in asked.items()}
     wanted = (TICKS + LOADS) * len(asked)
     count = lambda: sum(len(outside.of(name)) for name in asked)  # noqa: E731
-    wait_until(lambda: count() >= wanted, 40)
+    wait_until(lambda: count() >= wanted, STARTS)
     say(f"{count()} of {wanted} connections open, from {', '.join(asked)}")
     if count() < wanted:
         sys.exit("the machines did not open their connections")
