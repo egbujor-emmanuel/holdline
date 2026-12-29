@@ -139,9 +139,13 @@ async fn keep(client: Client, kept: Kept, tap: u32, queue: Queue, progress: Arc<
     let mut last: Option<PointId> = None;
     let mut covered = 0;
     let mut due = Instant::now();
-    let pulse = pulse_of(&kept, tap);
+    let mut pulse = None;
+    let mut said = false;
     loop {
         if last.is_some() {
+            // Not before: a machine has a tap before it has a processor, and
+            // only one that runs has had a point taken.
+            pulse = pulse.or_else(|| pulse_of(&kept, tap, &mut said));
             something_waits(&waited, covered).await;
             is_ready(pulse.as_ref(), due).await;
         }
@@ -227,13 +231,17 @@ async fn is_ready(pulse: Option<&Pulse>, due: Instant) {
     }
 }
 
-fn pulse_of(kept: &Kept, tap: u32) -> Option<Pulse> {
+/// Finds the machine's processors. Where that fails it is tried again with the
+/// next point, and is `said` once.
+fn pulse_of(kept: &Kept, tap: u32, said: &mut bool) -> Option<Pulse> {
     let pulse = host::device(tap)
         .context("its tap is gone")
         .and_then(|tap| Pulse::of(&tap));
     pulse
         .inspect_err(|error| {
-            tracing::warn!(machine = %kept.machine, "whether it rests is not seen, so its points are further apart: {error:#}");
+            if !std::mem::replace(said, true) {
+                tracing::warn!(machine = %kept.machine, "whether it rests is not seen yet, so its points are further apart: {error:#}");
+            }
         })
         .ok()
 }
