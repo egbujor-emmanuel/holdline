@@ -26,6 +26,12 @@ until set -- /sys/class/net/hl*; [ -e "$1" ]; do :; done; kill -9 $agent; pkill 
 LEFT = "hl4000000000"  # as the agent names the queue of a tap; none has a number this high
 
 
+def said_of_points(node: str) -> str:
+    """What virtax there wrote about points, and what it warned of, in the last minute."""
+    command = "sudo journalctl -u virtax-worker -o short-precise --no-pager --since -60s | grep -E 'captured|in the pool|WARN|ERROR' | cut -c1-400 | tail -60"
+    return on(node, command)
+
+
 def stands(machine: str) -> str:
     """How far the rescue has come: the last of its steps that is done."""
     there = {m["id"]: m for m in machines()}
@@ -80,6 +86,10 @@ def main() -> int:
         time.sleep(least)
         wait_until(lambda: outside.all_answer("own", 1.5), within)
         fine.append(outside.phase(what, begin, "own")["own"].well)
+        if not fine[-1]:
+            for node in ("worker-0", "worker-1"):
+                say(f"the agent on {node} says:\n" + log_of(node, 60))
+                say(f"virtax on {node} says:\n" + said_of_points(node))
 
     time.sleep(4)
     begin = time.monotonic()

@@ -41,7 +41,46 @@ def say(*words: object) -> None:
     print(f"{time.monotonic() - _begun:7.2f}", *words, flush=True)
 
 
+class Strain(threading.Thread):
+    """Notes how long this computer, which is all five servers, had to wait for itself. One that is rented may stand still
+    for a while, and what fails then says little about the machines on it."""
+
+    EVERY = 10.0
+    WAITS = {"for a processor": "cpu", "for the disk": "io", "for memory": "memory"}
+
+    def __init__(self) -> None:
+        super().__init__(daemon=True)
+        self.rows: list[str] = []
+
+    def _now(self) -> tuple[float, dict[str, float], float]:
+        waited = {}
+        for what, file in self.WAITS.items():
+            some = Path(f"/proc/pressure/{file}").read_text().splitlines()[0]  # "some avg10=... total=<microseconds>"
+            waited[what] = int(some.rpartition("=")[2]) / 1e6
+        ticks = [int(word) for word in Path("/proc/stat").read_text().splitlines()[0].split()[1:9]]
+        return time.monotonic(), waited, ticks[7] / os.sysconf("SC_CLK_TCK") / (os.cpu_count() or 1)
+
+    def run(self) -> None:
+        try:
+            then, waited, taken = self._now()
+            while True:
+                time.sleep(self.EVERY)
+                now, more, gone = self._now()
+                shares = ", ".join(f"{what} {(more[what] - waited[what]) / (now - then):4.0%}" for what in self.WAITS)
+                away = (gone - taken) / (now - then)
+                self.rows.append(f"{then - _begun:7.2f} to {now - _begun:7.2f}  {shares}, taken by its own host {away:4.0%}")
+                then, waited, taken = now, more, gone
+        except OSError as error:
+            self.rows.append(f"not known: {error}")
+
+
+_strain = Strain()
+_strain.start()
+
+
 def verdict(name: str, passed: bool, *why: object) -> int:
+    if not passed:
+        say("how much of the time something here had to wait:\n" + "\n".join(_strain.rows))
     say(name, "PASSED" if passed else "FAILED", *why)
     return 0 if passed else 1
 
@@ -145,6 +184,7 @@ class Flow:
     machine: str
     kind: str  # tick: a number and its echo, over and over; load: a download without an end
     source: str
+    port: int  # the machine's end of it
     at: list[float] = field(default_factory=list)  # when something was exchanged
     end: str | None = None
     wrong: str | None = None
@@ -168,6 +208,11 @@ class Went:
     @property
     def well(self) -> bool:
         return self.going == self.all == TICKS + LOADS
+
+
+def tcp_of(flow: Flow) -> str:
+    """The far side's kernel on a connection: what it has sent and not heard of, and when it means to send it again."""
+    return subprocess.run(["ss", "-tinom", "dst", flow.source, "dport", "=", f":{flow.port}"], capture_output=True, text=True).stdout
 
 
 def _note_answers(s: socket.socket, flow: Flow) -> None:
@@ -196,7 +241,7 @@ class Outside:
 
         class Handler(socketserver.BaseRequestHandler):
             def handle(self) -> None:
-                outside._serve(self.request, self.client_address[0])
+                outside._serve(self.request, *self.client_address)
 
         class Server(socketserver.ThreadingTCPServer):
             allow_reuse_address = daemon_threads = True
@@ -204,14 +249,14 @@ class Outside:
 
         threading.Thread(target=Server((FAR, 9000), Handler).serve_forever, daemon=True).start()
 
-    def _serve(self, s: socket.socket, source: str) -> None:
+    def _serve(self, s: socket.socket, source: str, port: int) -> None:
         s.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 131072)
         lines = s.makefile("rb")
         what, machine, _ = lines.readline().decode().split()
         if what == "new":
             self.sources.setdefault(machine, set()).add(source)
             return
-        flow = Flow(machine, what, source)
+        flow = Flow(machine, what, source, port)
         self.flows.append(flow)
         try:
             (self._echo if what == "tick" else self._send)(s, lines, flow)
@@ -271,6 +316,9 @@ class Outside:
                 f" {went[name].silence:5.2f} s ({', '.join(f'{kind} {quiet:.2f}' for kind, quiet in quietest.items())}),"
                 f" seen from {', '.join(sorted({flow.source for flow in flows}))}"
             )
+            for flow in flows:
+                if not flow.goes_on(end) and not flow.end:
+                    say(f"this one, a {flow.kind}, has been still for {end - max(flow.at, default=begin):.1f} s; what TCP here says of it:\n{tcp_of(flow)}")
         return went
 
 
