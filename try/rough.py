@@ -103,11 +103,14 @@ def main() -> int:
     begin = time.monotonic()
     when = sys.argv[1] if len(sys.argv) > 1 else "removed"
     rescuer = None if when == "queued" else Rescuer()
+    if rescuer is None:  # or the whole of it is over before the kill has come
+        on("ctl-0", ANSWER_LATE)
     cut_power("worker-1")
     say("worker-1 loses power")
     # Killed too late it proves nothing: then the whole of it was done already.
     if rescuer is None:
         in_time = "killed" in on("worker-0", KILL_AT_THE_QUEUE) and "carried on" not in log_of("worker-0", 60)
+        on("ctl-0", ANSWER_AT_ONCE)
     else:
         in_time = rescuer.is_killed(machine, when)
     say(f"the agent that carries it on is killed, {'in time' if in_time else 'TOO LATE'}; machines now:")

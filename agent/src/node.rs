@@ -26,8 +26,6 @@ use crate::{host, keep, queue, state, wake};
 
 /// A machine that comes is here within this time of its tap.
 const COMES: Duration = Duration::from_secs(30);
-/// How often it is looked whether the host's rules are there.
-const CHECKED: Duration = Duration::from_secs(2);
 /// How long a tap at the address of a kept machine that is there no more is
 /// taken for that of its copy, until the cluster says whose it is.
 const LATELY: Duration = Duration::from_secs(120);
@@ -87,8 +85,7 @@ pub struct Node<'c> {
     raw: Raw,
     /// The machines the host's rules were last written for.
     marked: Option<BTreeSet<Ipv4Addr>>,
-    /// When it was last seen that they are there.
-    checked: Instant,
+    rules: host::Rules,
     /// When the taps here were first looked for: those seen then were there
     /// before this agent.
     began: Option<Instant>,
@@ -125,7 +122,7 @@ impl<'c> Node<'c> {
             programs,
             raw: Raw::open()?,
             marked: None,
-            checked: Instant::now(),
+            rules: host::Rules::default(),
             began: None,
             carriers: BTreeMap::new(),
             ingress,
@@ -201,12 +198,18 @@ impl<'c> Node<'c> {
                 lives.is_there(name, now)
             }
         };
-        let there: BTreeMap<&str, Ipv4Addr> = view
-            .nodes
-            .iter()
-            .filter(|node| node.role == Role::Ingress && is_there(&node.name))
-            .map(|node| (node.name.as_str(), node.at))
-            .collect();
+        let ingress = |is_good: &dyn Fn(&str) -> bool| -> BTreeMap<&str, Ipv4Addr> {
+            let nodes = view.nodes.iter().filter(|node| node.role == Role::Ingress);
+            nodes
+                .filter(|node| is_good(&node.name))
+                .map(|node| (node.name.as_str(), node.at))
+                .collect()
+        };
+        let mut there = ingress(&is_there);
+        // One that has only just come back is better than none.
+        if there.is_empty() && self.config.role == Role::Worker {
+            there = ingress(&|name| lives.is_heard(name, now));
+        }
         let carriers: BTreeMap<Ipv4Addr, Option<String>> = view
             .given
             .keys()
@@ -316,15 +319,10 @@ impl<'c> Node<'c> {
             .collect();
         // Still marked, what such a one sends goes nowhere.
         let marked: BTreeSet<Ipv4Addr> = machines.keys().copied().collect();
-        if self.marked.is_some() && now.duration_since(self.checked) >= CHECKED {
-            self.checked = now;
-            if !host::is_in_order() {
-                tracing::warn!(
-                    "the host's rules for Holdline were taken away: they are written anew"
-                );
-                host::way_out(self.programs.network()?.mtu)?;
-                self.marked = None;
-            }
+        if self.marked.is_some() && !self.rules.are_there() {
+            tracing::warn!("the host's rules for Holdline were taken away: they are written anew");
+            host::way_out(self.programs.network()?.mtu)?;
+            self.marked = None;
         }
         let awaited = |given: &&Given| given.to.as_deref() == Some(self.config.name.as_str());
         let coming: BTreeSet<Ipv4Addr> = view
@@ -339,6 +337,7 @@ impl<'c> Node<'c> {
         if self.marked.as_ref() != Some(&marked) {
             host::mark(&marked, &self.config.beside)?;
             self.marked = Some(marked);
+            self.rules.are_written();
         }
         let untied = self
             .programs

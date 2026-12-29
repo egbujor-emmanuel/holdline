@@ -5,6 +5,9 @@
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
 use std::net::Ipv4Addr;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
 use holdline_maps::MOST_WAITING;
 
@@ -24,6 +27,9 @@ const MARK: &str = "0x686c";
 /// outside, once it has seen that each says its own address. A neighbour of the
 /// worker can write the same address, and comes in by another device.
 const FROM_MACHINES: &str = "virtax-net0";
+
+/// How often it is looked whether the rules are there.
+const CHECKED: Duration = Duration::from_secs(2);
 
 /// Until virtax says what fits its tunnel.
 const MTU: u16 = 1400;
@@ -135,9 +141,48 @@ fn nft(rules: &str) -> anyhow::Result<()> {
     given("nft", &["-f", "-"], rules).map(drop)
 }
 
+/// Looks again and again whether the host's rules are there, beside the agent's
+/// rounds: it takes three programs to see, and the beats must not wait for them.
+#[derive(Debug, Default)]
+pub struct Rules {
+    /// Set by the look, and taken back by who writes them.
+    are_gone: Arc<AtomicBool>,
+    looks: bool,
+}
+
+impl Rules {
+    pub fn are_there(&self) -> bool {
+        !self.are_gone.load(Ordering::Acquire)
+    }
+
+    /// Notes that they are written, and has them looked after from then on.
+    pub fn are_written(&mut self) {
+        self.are_gone.store(false, Ordering::Release);
+        if std::mem::replace(&mut self.looks, true) {
+            return;
+        }
+        let are_gone = Arc::downgrade(&self.are_gone);
+        let look = move || {
+            loop {
+                std::thread::sleep(CHECKED);
+                let Some(are_gone) = are_gone.upgrade() else {
+                    return;
+                };
+                if !is_in_order() {
+                    are_gone.store(true, Ordering::Release);
+                }
+            }
+        };
+        let thread = std::thread::Builder::new().name("rules".to_owned());
+        if let Err(error) = thread.spawn(look) {
+            tracing::warn!("the host's rules are not looked after: {error}");
+        }
+    }
+}
+
 /// Whether the rule, the route and the marks are all there. Another program that
 /// sets up the host's network may take them away.
-pub fn is_in_order() -> bool {
+fn is_in_order() -> bool {
     let routes = ip(&["route", "show", "table", TABLE]);
     let marks = run("nft", &["list", "chain", "ip", "holdline", "from_machines"]);
     ip(&["rule", "show"]).is_ok_and(|rules| in_place(&rules))

@@ -12,6 +12,8 @@ use std::time::{Duration, Instant, SystemTime};
 const TAG: usize = 16;
 /// Three beats.
 const CLOSE: Duration = Duration::from_millis(300);
+/// An agent that is on time listens at least once a beat.
+const PAUSE: Duration = Duration::from_millis(200);
 const TIME: usize = 8;
 /// How far two nodes' clocks may differ before a beat is taken for a replay.
 const CLOCKS_DIFFER: Duration = Duration::from_secs(30);
@@ -101,6 +103,8 @@ struct Life {
     since: Instant,
     last: Instant,
     at: u64,
+    /// Whether a pause of this agent's own was taken off its silence already.
+    is_excused: bool,
 }
 
 /// The nodes this node has heard, and when.
@@ -110,6 +114,8 @@ pub struct Lives {
     back_after: Duration,
     lives: HashMap<String, Life>,
     started: Instant,
+    /// When this agent last listened.
+    listened: Instant,
 }
 
 impl Lives {
@@ -122,6 +128,22 @@ impl Lives {
             back_after,
             lives: HashMap::new(),
             started: now,
+            listened: now,
+        }
+    }
+
+    /// Notes that this agent listens now. If it could not for a while, on a
+    /// server with too much to do, that is no silence of the others': it is
+    /// taken off theirs, once until each is heard again.
+    pub fn listens(&mut self, now: Instant) {
+        let pause = now.duration_since(self.listened);
+        self.listened = now;
+        if pause < PAUSE {
+            return;
+        }
+        for life in self.lives.values_mut().filter(|life| !life.is_excused) {
+            life.last += pause;
+            life.is_excused = true;
         }
     }
 
@@ -135,6 +157,7 @@ impl Lives {
                 }
                 life.last = now;
                 life.at = heard.at;
+                life.is_excused = false;
             }
             None => {
                 self.lives.insert(
@@ -143,6 +166,7 @@ impl Lives {
                         since: now,
                         last: now,
                         at: heard.at,
+                        is_excused: false,
                     },
                 );
             }
@@ -256,6 +280,35 @@ mod tests {
         assert_eq!(clock.next(at(5)), first + 1);
         assert_eq!(clock.next(at(0)), first + 2);
         assert_eq!(clock.next(at(9)), micros(at(9)));
+    }
+
+    #[test]
+    fn a_pause_of_this_agents_own_is_no_silence_of_the_others_but_hides_none_for_long() {
+        let start = Instant::now();
+        let after = |ms| start + Duration::from_millis(ms);
+        let mut lives = Lives::new(GONE, BACK, start);
+        let beat = |at| Heard {
+            name: "a",
+            at,
+            word: b"",
+        };
+        lives.heard(&beat(1), start);
+        lives.listens(after(100));
+        // It is held up for longer than a node may be silent.
+        let held_up = u64::try_from(GONE.as_millis()).expect("short") * 3;
+        lives.listens(after(100 + held_up));
+        assert!(lives.is_there("a", after(100 + held_up)));
+        lives.heard(&beat(2), after(110 + held_up));
+        assert!(
+            lives.is_there("a", after(110 + held_up)),
+            "and need not come back"
+        );
+        // One that is gone is found out, however slow this agent is.
+        let slow = 110 + held_up;
+        for round in 1..=9 {
+            lives.listens(after(slow + round * held_up));
+        }
+        assert!(!lives.is_heard("a", after(slow + 9 * held_up)));
     }
 
     #[test]

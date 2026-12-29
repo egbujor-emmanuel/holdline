@@ -83,6 +83,7 @@ pub async fn run(config: &Config) -> anyhow::Result<()> {
     let mut end = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
     let mut bytes = [0; 2048];
     loop {
+        ear.lives.listens(Instant::now());
         tokio::select! {
             _ = end.recv() => return Ok(()),
             heard = socket.recv_from(&mut bytes) => {
@@ -113,6 +114,8 @@ pub async fn run(config: &Config) -> anyhow::Result<()> {
             }
             () = turn(&mut round, &mut told) => {}
         }
+        // It may have been held up while it waited, too.
+        ear.lives.listens(Instant::now());
         let Told { view, asked } = told.borrow_and_update().clone();
         node.settle(&view, asked, &ear.lives, &mut ear.known)?;
         if node.waits_for_word() {
