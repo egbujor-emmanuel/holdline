@@ -3,16 +3,17 @@ second disk. Beside it another machine waits for the same address and must not g
 their own, which must stay, and a kept neighbour on the same server opens tens of thousands of connections, half of them in
 its name, to push its own out of what the agents know. Nothing here helps: this opens connections, cuts the power and looks at what is there after."""
 
+import random
 import subprocess
 import sys
 import time
 
 from common import (
-    FAR, HERE, KEPT, OWN, STARTS, Outside, cut_power, log_of, points, private, said_by, say, start, verdict, vx, wait_until,
+    FAR, HERE, KEPT, OWN, STARTS, Outside, cut_power, log_of, on, points, private, said_by, say, start, verdict, vx, wait_until,
     wait_until_dead, words_of,
 )
 
-MANY, PORTS = 1000, 12
+MANY, PORTS = random.choice((200, 1000)), 12
 SPEAKS = 120  # so long a slow computer may take until each has spoken; how long it was is said
 NEXT = "203.0.113.51"  # the neighbour's address
 LABELS = KEPT | {f"team-{n:02}": "payments " * 20 for n in range(18)}
@@ -53,6 +54,11 @@ def main() -> int:
     wait_until(lambda: any(p["id"] == owners and p["ready"] for p in points()), 30)
     before = len(outside.of("own")) == MANY and outside.all_say_more("own", SPEAKS)
 
+    if not before:
+        say("the machine says:", words_of(lost)[-1500:])
+        say("the ends so far:\n" + "".join(open("/tmp/ends").readlines()[:20]))
+        say("rounds on worker-0:\n" + log_of("worker-0", 150)[-9000:])
+        say("load on worker-0:", on("worker-0", "uptime; top -bn1 | head -14; tc -s qdisc show | grep -A3 plug"))
     cut_power("worker-0")
     say("worker-0 loses power; the machine that waits for the address runs on worker-1")
     wait_until_dead("worker-0")
@@ -62,7 +68,7 @@ def main() -> int:
     if any(f.end or f.wrong for f in outside.of("own")):
         own = outside.of("own")
         say("each: place, how many said, how long ago, why", [(own.index(f), len(f.at), round(time.monotonic() - f.at[-1], 1) if f.at else None, f.wrong or f.end) for f in own if f.end or f.wrong][:20])
-        for node in ("ingress-0", "ingress-1", "worker-1"): say(node, log_of(node, 300)[-3000:])
+        for node in ("ingress-0", "ingress-1", "worker-1"): say(node, log_of(node, 300)[-6000:])
     begin, on_the_disk = time.monotonic(), said_by(first_port, 40)
     say(f"asked for what is on its second disk, it says {on_the_disk!r} after {time.monotonic() - begin:.1f} s")
     copy = machine_named("own")

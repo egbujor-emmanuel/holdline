@@ -7,6 +7,7 @@ Before=virtax-worker.service
 StartLimitIntervalSec=0
 
 [Service]
+Environment=RUST_LOG=holdline=debug
 Type=notify
 ExecStart=/usr/local/bin/holdline run
 Restart=always
