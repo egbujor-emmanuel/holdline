@@ -1,0 +1,47 @@
+   9.86 6 of 6 connections open, from own
+  10.83 its public port answers: own
+  23.47 its agent is killed                          own     6 of 6 connections go on, longest silence  3.20 s (tick 3.20, load 2.15), seen from 203.0.113.50
+  23.89 the queue left of a machine long gone is removed
+  31.68 moved live to worker-1                       own     6 of 6 connections go on, longest silence  3.74 s (tick 3.65, load 3.74), seen from 203.0.113.50
+  31.70 the points to carry it on from were taken on worker-1
+  39.78 the agent there is killed                    own     6 of 6 connections go on, longest silence  3.66 s (tick 3.66, load 1.57), seen from 203.0.113.50
+  42.45 what the cluster answers worker-0 is late
+  42.46 worker-1 loses power
+  54.26 when the agent that carries it on was killed, the lost machine was removed
+  54.26 the agent that carries it on is killed, in time; machines now:
+  54.27 []
+  59.77 its server lost, its rescue killed half way  own     6 of 6 connections go on, longest silence 16.66 s (tick 16.31, load 16.66), seen from 203.0.113.50
+  65.77 after it                                     own     6 of 6 connections go on, longest silence  0.89 s (tick 0.89, load 0.07), seen from 203.0.113.50
+  66.67 its public port answers: own
+  68.31 the agent on worker-0 says:
+holdline.service: Sent signal SIGKILL to main process 5312 (holdline) on client request.
+holdline.service: Main process exited, code=killed, status=9/KILL
+holdline.service: Failed with result 'signal'.
+holdline.service: Consumed 3.397s CPU time.
+holdline.service: Scheduled restart job, restart counter is at 5.
+Starting holdline.service - Holdline, beside virtax...
+Started holdline.service - Holdline, beside virtax.
+2026-12-29T12:50:00.105429Z  INFO holdline::node: running beside virtax node=worker-0 role=Worker
+2026-12-29T12:50:00.110133Z  INFO holdline::node: is carried by address=203.0.113.50 carrier="none"
+2026-12-29T12:50:00.165405Z  INFO holdline::node: is carried by address=203.0.113.50 carrier="ingress-1"
+2026-12-29T12:50:00.209093Z  INFO holdline::node: is carried by address=203.0.113.50 carrier="ingress-0"
+2026-12-29T12:50:00.456650Z  INFO holdline::keep: is kept: a point of it is safe machine=mch_264d96174ab6fc08a7d9 address=10.96.0.2
+2026-12-29T12:50:06.763764Z  WARN holdline::keep: no point of it is safe, and what it sends waits: the machine cannot do this in the phase it is in (phase running, toward running) machine=mch_264d96174ab6fc08a7d9
+2026-12-29T12:50:08.940007Z  INFO holdline::node: leaves this worker: it is held until its tap is gone machine="mch_264d96174ab6fc08a7d9"
+2026-12-29T12:50:33.984967Z  INFO holdline::takeover: its server is lost: carrying it on machine=mch_264d96174ab6fc08a7d9 from=worker-1
+holdline.service: Sent signal SIGKILL to main process 7620 (holdline) on client request.
+holdline.service: Main process exited, code=killed, status=9/KILL
+holdline.service: Failed with result 'signal'.
+holdline.service: Consumed 1.686s CPU time.
+holdline.service: Scheduled restart job, restart counter is at 6.
+Starting holdline.service - Holdline, beside virtax...
+Started holdline.service - Holdline, beside virtax.
+2026-12-29T12:50:37.297010Z  INFO holdline::node: running beside virtax node=worker-0 role=Worker
+2026-12-29T12:50:37.299097Z  INFO holdline::node: is carried by address=203.0.113.50 carrier="none"
+2026-12-29T12:50:37.399409Z  INFO holdline::node: is carried by address=203.0.113.50 carrier="ingress-0"
+2026-12-29T12:50:38.371340Z  WARN holdline::takeover: a public port does not lead to the copy: no such public port (port prt_486ef6ade25fcab7fca2)
+2026-12-29T12:50:38.836636Z  INFO holdline::node: came here with its connections machine=mch_5acedf5fa19965fba586 flows=7
+2026-12-29T12:50:38.870485Z  INFO holdline::takeover: carried on machine=mch_264d96174ab6fc08a7d9 as_=mch_5acedf5fa19965fba586 on=worker-0
+2026-12-29T12:50:39.394854Z  INFO holdline::keep: is kept: a point of it is safe machine=mch_5acedf5fa19965fba586 address=10.96.0.2
+
+  68.31 ONE THING AFTER ANOTHER PASSED

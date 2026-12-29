@@ -1,0 +1,27 @@
+  11.67 6 of 6 connections open, from own
+  16.28 virtax's worker is stopped on worker-0; the machine on it and the agent beside it run on
+  18.43 the cluster says worker-0 is dead
+  19.48 a copy carries on
+  38.51 until all answer again                       own     6 of 6 connections go on, longest silence 22.34 s (tick 20.05, load 22.34), seen from 203.0.113.50
+  59.84 virtax's worker goes on there
+  74.84 the 15 s after that                          own     6 of 6 connections go on, longest silence  0.88 s (tick 0.88, load 0.47), seen from 203.0.113.50
+  75.48 the old machine ran on for 36.8 s after the cut; noted 150 times behind it and 133 times after
+  75.48   held until a point is safe: 1357 1 s after the cut, 1368 at its end, 1377 at last
+  75.48   let go: 1192 1 s after the cut, 1192 at its end, 1192 at last
+  75.48   left the machine: 1192 1 s after the cut, 1192 at its end, 1192 at last
+  75.48   dropped: no ingress node carries the address: 0 1 s after the cut, 0 at its end, 0 at last
+  75.48   dropped: machine has no address of its own: 0 1 s after the cut, 0 at its end, 0 at last
+  76.35 the agent on worker-0 says:
+2026-12-29T12:41:32.962923Z  INFO holdline::node: is carried by address=203.0.113.50 carrier="ingress-0"
+2026-12-29T12:41:33.065257Z  WARN holdline::keep: whether it rests is not seen, so its points are further apart: the machine has no processor machine=mch_a804517552eee847ba9c
+2026-12-29T12:41:33.078989Z  WARN holdline::keep: no point of it is safe, and what it sends waits: the machine cannot do this in the phase it is in (phase stopped, toward running) machine=mch_a804517552eee847ba9c
+2026-12-29T12:41:42.162180Z  INFO holdline::keep: is kept again machine=mch_a804517552eee847ba9c
+2026-12-29T12:41:42.182431Z  INFO holdline::keep: is kept: a point of it is safe machine=mch_a804517552eee847ba9c address=10.96.0.2
+2026-12-29T12:42:06.609013Z  INFO holdline::takeover: its server is lost: carrying it on machine=mch_a804517552eee847ba9c from=worker-0
+2026-12-29T12:42:06.646004Z  WARN holdline::keep: no point of it is safe, and what it sends waits: its machine was removed before the point's state was kept machine=mch_a804517552eee847ba9c
+2026-12-29T12:42:07.550954Z  INFO holdline::takeover: carried on machine=mch_a804517552eee847ba9c as_=mch_b14aa6b5b0c94d112474 on=worker-1
+2026-12-29T12:42:07.620737Z  WARN holdline::node: is not this worker's to keep any more: what it sends here waits machine=mch_a804517552eee847ba9c
+2026-12-29T12:42:07.620860Z  INFO holdline::node: came here with its connections machine=mch_b14aa6b5b0c94d112474 flows=7
+2026-12-29T12:42:32.723435Z  INFO holdline::node: leaves this worker: it is held until its tap is gone machine="mch_a804517552eee847ba9c"
+
+  76.35 STALLED PASSED connections held: True; the old one is quiet: True

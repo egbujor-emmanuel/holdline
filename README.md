@@ -20,15 +20,17 @@ sudo try/run.sh all           # every trial below, a line for each
 `server_lost` starts two machines side by side. `own` has the two labels, `shared` is virtax as it is. Each opens six connections to a server outside, once and never again, and checks every byte. Then the server under both loses power:
 
 ```
-  11.52 12 of 12 connections open, from own, shared
-  18.52 before                                own     6 of 6 connections go on, longest silence  1.12 s, seen from 203.0.113.50
-  18.52 before                                shared  6 of 6 connections go on, longest silence  0.14 s, seen from 10.77.0.20
-  18.53 worker-0 loses power, with both machines on it
-  27.60 the cluster says worker-0 is dead
-  31.01 from the cut until all answer again   own     6 of 6 connections go on, longest silence 12.38 s, seen from 203.0.113.50
-  31.01 from the cut until all answer again   shared  0 of 6 connections go on, longest silence 12.49 s, seen from 10.77.0.20
-  32.25 the ingress nodes kept 21 and 0 packets for own while it was away
-  39.71 SERVER LOST PASSED own held: True; virtax as it is broke: True
+  19.71 12 of 12 connections open, from own, shared
+  26.71 before            own     6 of 6 connections go on, longest silence  0.99 s (tick 0.99, load 0.84), seen from 203.0.113.50
+  26.71 before                                       shared  6 of 6 connections go on, longest silence  0.08 s (tick 0.08, load 0.06), seen from 10.77.0.20
+  26.72 worker-0 loses power, with both machines on it
+  34.02 the cluster says worker-0 is dead
+  37.04 from the cut until all answer again          own     6 of 6 connections go on, longest silence 10.27 s (tick 10.27, load 10.02), seen from 203.0.113.50
+  37.04 from the cut until all answer again          shared  0 of 6 connections go on, longest silence 10.33 s (tick 10.33, load 9.97), seen from 10.77.0.20
+  38.51 the ingress nodes kept 22 and 0 packets for own while it was away
+  44.51 after it          own     6 of 6 connections go on, longest silence  0.70 s (tick 0.70, load 0.35), seen from 203.0.113.50
+  44.51 after it                                     shared  0 of 6 connections go on, longest silence  6.00 s (tick 6.00, load 6.00), seen from 10.77.0.20
+  46.00 SERVER LOST PASSED own held: True; virtax as it is broke: True
 ```
 
 No accounts, keys or addresses are needed: the outside is a network on the same machine. `sudo try/run.sh down` stops the cluster and takes its networks down.
@@ -44,7 +46,14 @@ vx machine create "$DISK" --name payments --net "eth0=$NETWORK" \
 Labels can be set and removed while the machine runs. The address of new packets changes with them within a second or so, so the connections open at that moment end, as with any change of address. A machine that has an address keeps it, whoever else asks for it. `sudo holdline status` on any node says who has which address:
 
 ```
-STATUS_OUTPUT
+ADDRESS       MACHINE                   ON        CARRIED BY  OUTLIVES ITS SERVER
+203.0.113.50  mch_0cebb8da1d752a577904  worker-0  ingress-0   yes, safe 0.4 s ago
+
+       90946  left the machine
+      255330  given to the machine
+        3997  held until a point is safe
+        3821  let go
+      ...
 ```
 
 To put it on a cluster of your own, with `vx`, `jq` and `ssh` on your side:
@@ -66,16 +75,16 @@ Every fault is real: the power of a virtual server is cut with `SIGKILL`, a cabl
 | `moved` | The machine is moved live, then the server it came from loses power | 6 of 6 go on, longest silence 0.8 s | the move is fine; 0 of 6 are left once the old server is gone |
 | | The node that carries the address is cut off from the cluster, though not from the outside | 6 of 6, 0.9 s | not on its way: the worker sends by itself |
 | | The node that carries it next loses power | 6 of 6, 0.9 s | not on its way |
-| `server_lost` | The server under the machine loses power | 6 of 6, 12.4 and 14.0 s | 0 of 6, the machine is gone |
-| | The same with virtax's default wait of 30 s | 6 of 6, 28.4 and 28.7 s | 0 of 6, the machine is gone |
-| `cut_off` | The server is cut off and runs on, so there are two copies until the cable is back | 6 of 6, 6.2 s; the old copy sends nothing | |
-| `crowded` | The server is lost under a machine with 1,000 connections, 12 public ports, 20 labels and a second disk, while another machine waits for its address | 1,000 of 1,000, 19.9 s; all of it is there again | |
-| `stalled` | virtax itself stops on the server and goes on later, while the machine and the agent beside it never stop | STALLED_ROW; the old copy sends nothing | |
-| `rough` | The agent is killed, the machine moved live, the next agent killed, its server lost, and the agent that rescues it killed half way, at four different moments | 6 of 6 every time, 31.1 s at worst | |
-| `labels` | The labels are changed while it runs, and four machines take the same address in turn | nothing is lost, nobody inherits a thing | |
-| `first_packet` | Four machines send from their first instant | 0 of 1,255 packets under another address | |
+| `server_lost` | The server under the machine loses power | 6 of 6, 10.3 s | 0 of 6, the machine is gone |
+| | The same with virtax's default wait of 30 s | 6 of 6, 32.7 and 25.2 s | 0 of 6, the machine is gone |
+| `cut_off` | The server is cut off and runs on, so there are two copies until the cable is back | 6 of 6, 9.3 s; the old copy sends nothing | |
+| `crowded` | The server is lost under a machine with 1,000 connections, 12 public ports, 20 labels and a second disk, while another machine waits for its address and a neighbour floods the server with connections, half of them in its name | 1,000 of 1,000, 28.8 s, against 17.8 s in the same company before the loss; all of it is there again | |
+| `stalled` | virtax itself stops on the server and goes on later, while the machine and the agent beside it never stop | 6 of 6, 22.3 s; the old copy sends nothing | |
+| `rough` | The agent is killed, the machine moved live, the next agent killed, its server lost, and the agent that rescues it killed half way, at four different moments | 6 of 6 every time, 17.0 s at worst | |
+| `labels` | The labels are changed while it runs, and four machines take the same address in turn | nothing is lost, and nobody inherits a thing or takes the address back with an old label | |
+| `first_packet` | Four machines send from their first instant | 0 of 1,252 packets under another address | |
 
-Silence is the longest any connection had to wait, and the worst of two rounds. Most of it after a lost server is virtax's own wait before it calls a server dead: 30 s unless you set `dead_after`. The trials set it to 10 s. For the row at 30 s the cluster was set up with `DEAD_AFTER=30 sudo -E try/run.sh up`.
+Silence is the longest any connection had to wait. The figures are those of one run of everything, the last one, and [`results/`](results) has all it said. Most of it after a lost server is virtax's own wait before it calls a server dead: 30 s unless you set `dead_after`. The trials set it to 10 s. For the row at 30 s the cluster was set up with `DEAD_AFTER=30 sudo -E try/run.sh up`.
 
 `other_traffic` checks what is not a plain TCP connection. Each of these works from the machine's own address: UDP, UDP and ping in pieces, traceroute, a link on the way that takes only 1,200 bytes, names, neighbours on the same network, and a public port of virtax's. What the egress rules deny is still denied, and a stranger who tries the address finds nothing.
 
@@ -114,7 +123,7 @@ An address of its own costs a trip through the tunnel. Being kept costs far more
 | [`install/`](install) | puts it on a cluster, takes it off |
 | [`try/`](try) | the cluster on one machine, and the trials |
 
-`cargo test --release` runs the unit tests, without a cluster, on Linux with what `try/cluster/tools.sh` installs. As root and with `-- --include-ignored` it also runs the packet programs in the kernel, on made-up packets, and checks what comes out. The whole output of the trials is in [`results/`](results).
+`cargo test --release` runs the unit tests, without a cluster, on Linux with what `try/cluster/tools.sh` installs. As root and with `-- --include-ignored` it also runs the packet programs in the kernel, on made-up packets, and checks what comes out.
 
 ## License
 

@@ -1,0 +1,16 @@
+  11.52 12 of 12 connections open, from own, shared
+  16.52 before                                       own     6 of 6 connections go on, longest silence  0.06 s (tick 0.06, load 0.05), seen from 203.0.113.50
+  16.52 before                                       shared  6 of 6 connections go on, longest silence  0.06 s (tick 0.06, load 0.05), seen from 10.77.0.20
+  20.17 both run on {'worker-1'}
+  26.17 moved to worker-1                            own     6 of 6 connections go on, longest silence  0.76 s (tick 0.76, load 0.27), seen from 203.0.113.50
+  26.17 moved to worker-1                            shared  6 of 6 connections go on, longest silence  0.78 s (tick 0.78, load 0.05), seen from 10.77.0.20
+  26.18 worker-0, which they moved off, loses power
+  36.18 the server moved off is lost                 own     6 of 6 connections go on, longest silence  0.10 s (tick 0.10, load 0.05), seen from 203.0.113.50
+  36.18 the server moved off is lost                 shared  0 of 6 connections go on, longest silence 10.01 s (tick 10.01, load 9.66), seen from 10.77.0.20
+  39.69 ingress-0, which carries 203.0.113.50, is cut off from the cluster and not from the outside
+  49.69 the node with the address is cut off         own     6 of 6 connections go on, longest silence  0.89 s (tick 0.89, load 0.33), seen from 203.0.113.50
+  53.50 the cut is mended; 203.0.113.50 is carried by ingress-0
+  62.80 ingress-0, which carries 203.0.113.50 now, loses power
+  72.80 the node with the address is lost            own     6 of 6 connections go on, longest silence  0.88 s (tick 0.88, load 0.34), seen from 203.0.113.50
+  72.80 new connections all came from {'own': {'203.0.113.50'}, 'shared': {'10.77.0.21', '10.77.0.20'}}
+  72.80 MOVED, THEN BOTH LOST PASSED own held: True; virtax as it is broke: True

@@ -34,11 +34,6 @@ const SETTLES: Duration = Duration::from_secs(5);
 /// point to the next as the last one took, but never more than [`LONGEST`].
 const TIMES: u32 = 4;
 const LONGEST: Duration = Duration::from_secs(2);
-/// For this long after its first safe point here a machine gets no longer to
-/// work than its last point took. Its connections were silent and begin anew: a
-/// download grows by one step each time an answer is let go.
-const EAGER: Duration = Duration::from_secs(15);
-const EAGER_TIMES: u32 = 2;
 /// A machine whose output has waited for a point for this long is silent.
 const SILENT: Duration = Duration::from_secs(1);
 /// How often it is looked whether something waits, and the machine rests.
@@ -144,7 +139,6 @@ async fn keep(client: Client, kept: Kept, tap: u32, queue: Queue, progress: Arc<
     let mut last: Option<PointId> = None;
     let mut covered = 0;
     let mut due = Instant::now();
-    let mut eager_until = None;
     let pulse = pulse_of(&kept, tap);
     loop {
         if last.is_some() {
@@ -170,8 +164,7 @@ async fn keep(client: Client, kept: Kept, tap: u32, queue: Queue, progress: Arc<
         )
         .await;
         let safe = round.elapsed();
-        let is_eager = Instant::now() < *eager_until.get_or_insert_with(|| Instant::now() + EAGER);
-        due = round + (safe * if is_eager { EAGER_TIMES } else { TIMES }).min(LONGEST);
+        due = round + (safe * TIMES).min(LONGEST);
         noted(&progress, |now| now.safe = Some(round));
         until_done(&kept, "what it sent is not let go", async || {
             block_in_place(|| queue.let_go())

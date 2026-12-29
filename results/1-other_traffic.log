@@ -1,0 +1,16 @@
+  25.29 ok  leaves from its own address  own -   shared -
+  25.29 ok  udp                          own [5, 5, '203.0.113.50']   shared [5, 5, '10.77.0.20']
+  25.29 ok  udp in pieces                own [5, 5, '203.0.113.50']   shared [5, 5, '10.77.0.20']
+  25.29 ok  udp that its rules deny      own [0, 2, '']   shared [0, 2, '']
+  25.29 ok  ping                         own ['203.0.113.200', 0]   shared ['203.0.113.200', 0]
+  25.29 ok  ping in pieces               own ['203.0.113.200', 0]   shared ['203.0.113.200', 0]
+  25.29 ok  path                         own [['10.77.0.20', 11], ['203.0.113.1', 11], ['198.51.100.2', 0], ['198.51.100.2', 0]]   shared [['10.77.0.20', 11], ['10.77.0.1', 11], ['198.51.100.2', 0], ['198.51.100.2', 0]]
+  25.29 ok  narrow link                  own [True, 1200]   shared [True, 1200]
+  25.29 ok  a name                       own True   shared True
+  25.29 ok  neighbour                    own shared 10.96.0.2   shared own 10.96.0.3
+  25.29 ok  a neighbour finds it         own -   shared -
+  25.29 ok  answers to an open flow      own ['friend']   shared ['friend']
+  25.29 ok  a public port of virtax's    own -   shared -
+  25.29 ok  what nobody asked for        own -   shared -
+  25.29 came to the doors of own before and after a stranger knocked: {'tcp': 0, 'udp': 0} {'tcp': 0, 'udp': 0} public port: own 203.0.113.1
+  25.29 OTHER TRAFFIC PASSED

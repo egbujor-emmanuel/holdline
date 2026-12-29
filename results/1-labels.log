@@ -1,0 +1,17 @@
+   7.46 6 of 6 connections open, from older
+  19.53 6 of 6 connections open, from first
+  26.53 kept                                         first   6 of 6 connections go on, longest silence  1.29 s (tick 1.29, load 0.92), seen from 203.0.113.50
+  31.55 not kept any more                            first   6 of 6 connections go on, longest silence  0.84 s (tick 0.84, load 0.06), seen from 203.0.113.50
+  36.57 kept again                                   first   6 of 6 connections go on, longest silence  0.97 s (tick 0.97, load 0.44), seen from 203.0.113.50
+  41.59 an older one asks for its address            first   6 of 6 connections go on, longest silence  0.93 s (tick 0.93, load 0.54), seen from 203.0.113.50
+  42.48 refused: [['mch_3ceb8720db688b63a398', "has no address of its own: 203.0.113.50 is mch_b1f64c92db528957ca33's"]]
+  53.42 6 of 6 connections open, from second
+  58.43 second, at the same address                  second  6 of 6 connections go on, longest silence  0.06 s (tick 0.06, load 0.05), seen from 203.0.113.50
+  68.13 6 of 6 connections open, from third
+  73.14 third, at the same address                   third   6 of 6 connections go on, longest silence  1.43 s (tick 1.03, load 1.43), seen from 203.0.113.50
+  81.04 6 of 6 connections open, from fourth
+  86.05 fourth, at the same address                  fourth  6 of 6 connections go on, longest silence  0.05 s (tick 0.05, load 0.05), seen from 10.77.0.20
+  92.30 with its labels taken off, new connections come from {'fourth': {'10.77.0.20'}}
+  99.37 6 of 6 connections open, from fifth
+ 105.38 another puts back an old note                fifth   6 of 6 connections go on, longest silence  0.06 s (tick 0.06, load 0.05), seen from 203.0.113.50
+ 105.38 LABELS PASSED
