@@ -83,11 +83,22 @@ impl Programs {
             over.push((path.clone(), map_id(&path)?));
             paths.push((*map, path));
         }
-        // The programs of the other role are in the object, never attached
-        // here: their maps are this project's own, and stay empty.
-        paths.extend(not_here.iter().map(|map| (*map, ours.join(map))));
         paths.extend(OURS.iter().map(|map| (*map, ours.join(map))));
         let mut loader = EbpfLoader::new();
+        // The programs of the other role are in the object, never attached
+        // here: their maps are this project's own, stay empty, and are made
+        // small, since the kernel sets aside the memory of a whole map.
+        for map in not_here {
+            let path = ours.join(map);
+            match std::fs::remove_file(&path) {
+                Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                    return Err(error).with_context(|| format!("{} stays", path.display()));
+                }
+                _ => {}
+            }
+            loader.map_max_entries(map, 1);
+            paths.push((*map, path));
+        }
         for (map, path) in &paths {
             loader.map_pin_path(map, path.as_path());
         }

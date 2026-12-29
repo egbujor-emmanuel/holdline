@@ -2,10 +2,10 @@
 # virtax itself, by its own installer and unmodified, on the five nodes; then a network and a disk with Python on it.
 set -euo pipefail
 mkdir -p /var/lib/rig/cluster; cd /var/lib/rig/cluster
-cat > cluster.toml <<'C'
+cat > cluster.toml <<C
 [cluster]
 name_servers = ["1.1.1.1", "8.8.8.8"]
-dead_after = 10
+dead_after = ${DEAD_AFTER:-10}
 addresses = "10.96.0.0/12"
 [[cluster.ranges]]
 name = "ports"

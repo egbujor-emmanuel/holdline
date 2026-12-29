@@ -1,9 +1,10 @@
 //! Tells the outside network that an address is at this node's card now.
 
 use std::net::Ipv4Addr;
-use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
 
 use anyhow::Context;
+
+use crate::raw::Raw;
 
 const ARP: u16 = 0x0806;
 const EVERYONE: [u8; 6] = [0xff; 6];
@@ -29,7 +30,7 @@ pub fn frames(address: Ipv4Addr, hardware: [u8; 6]) -> [Vec<u8>; 2] {
 pub struct Card {
     pub index: u32,
     pub hardware: [u8; 6],
-    socket: OwnedFd,
+    raw: Raw,
 }
 
 impl Card {
@@ -46,44 +47,16 @@ impl Card {
             *byte = u8::from_str_radix(parts.next().unwrap_or_default(), 16)
                 .with_context(|| format!("{name} has no Ethernet address"))?;
         }
-        // SAFETY: socket has no preconditions; what it returns is checked.
-        let socket =
-            unsafe { libc::socket(libc::AF_PACKET, libc::SOCK_RAW | libc::SOCK_CLOEXEC, 0) };
-        if socket < 0 {
-            return Err(std::io::Error::last_os_error()).context("no socket for announcements");
-        }
-        // SAFETY: the descriptor was just opened and is nobody else's.
-        let socket = unsafe { OwnedFd::from_raw_fd(socket) };
         Ok(Self {
             index,
             hardware,
-            socket,
+            raw: Raw::open()?,
         })
     }
 
     pub fn announce(&self, address: Ipv4Addr) -> std::io::Result<()> {
         for frame in frames(address, self.hardware) {
-            // SAFETY: sockaddr_ll is plain integers, for which zero is a valid value.
-            let mut to: libc::sockaddr_ll = unsafe { std::mem::zeroed() };
-            to.sll_family = libc::AF_PACKET as u16;
-            to.sll_protocol = ARP.to_be();
-            to.sll_ifindex = i32::try_from(self.index).unwrap_or_default();
-            to.sll_halen = 6;
-            to.sll_addr[..6].copy_from_slice(&EVERYONE);
-            // SAFETY: the frame and the address live through the call, with their own sizes given.
-            let sent = unsafe {
-                libc::sendto(
-                    self.socket.as_raw_fd(),
-                    frame.as_ptr().cast(),
-                    frame.len(),
-                    0,
-                    (&raw const to).cast(),
-                    size_of::<libc::sockaddr_ll>() as u32,
-                )
-            };
-            if sent < 0 {
-                return Err(std::io::Error::last_os_error());
-            }
+            self.raw.send(self.index, &frame)?;
         }
         Ok(())
     }

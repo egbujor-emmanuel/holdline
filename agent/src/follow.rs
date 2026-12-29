@@ -169,10 +169,13 @@ impl Following {
             let (nodes, dead) = cluster::nodes(client).await?;
             let machines = client.machines().list().await?;
             let watch = self.leads.borrow().clone();
-            let lost = self.given_up.lost(dead, &watch.there, Instant::now());
+            let lost = self
+                .given_up
+                .lost(dead.clone(), &watch.there, Instant::now());
             if watch.leads {
                 let mut tasks = takeover::wanted(&machines, &lost);
-                tasks.extend(takeover::left_undone(client, &machines).await?);
+                let under_way = locked(&self.under_way).clone();
+                tasks.extend(takeover::left_undone(client, &machines, &dead, &under_way).await?);
                 for task in tasks {
                     self.begin(client, task);
                 }

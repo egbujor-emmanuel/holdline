@@ -19,9 +19,10 @@ use crate::flows::Flows;
 use crate::keep::{Keeper, Kept, forget_points};
 use crate::programs::{self, Programs};
 use crate::queue::Queue;
+use crate::raw::Raw;
 use crate::run::ASK;
 use crate::view::{Given, Refused, Role, Stand, View, Whose, Word, stand};
-use crate::{host, queue, state};
+use crate::{host, queue, state, wake};
 
 /// After taking an address a node says so this many times, a beat apart: one
 /// announcement may be lost.
@@ -34,6 +35,8 @@ struct Tap {
     queue: Queue,
     /// Lets it go, where the machine is this worker's to keep.
     keeper: Option<Keeper>,
+    /// Whether its connections have been stirred since it is kept here.
+    woken: bool,
 }
 
 /// This node's part.
@@ -49,6 +52,7 @@ pub struct Node<'c> {
     here: BTreeSet<String>,
     programs: Programs,
     card: Option<Card>,
+    raw: Raw,
     /// The machines the host's rules were last written for.
     marked: Option<BTreeSet<Ipv4Addr>>,
     /// The addresses this node carries, and how often it has yet to say so.
@@ -58,7 +62,10 @@ pub struct Node<'c> {
 }
 
 impl<'c> Node<'c> {
-    pub fn start(config: &'c Config, client: watch::Receiver<Option<Client>>) -> anyhow::Result<Self> {
+    pub fn start(
+        config: &'c Config,
+        client: watch::Receiver<Option<Client>>,
+    ) -> anyhow::Result<Self> {
         let card = match (config.role, config.card.as_deref()) {
             (Role::Ingress, Some(card)) => Some(Card::open(card)?),
             _ => None,
@@ -73,6 +80,7 @@ impl<'c> Node<'c> {
             here: BTreeSet::new(),
             programs,
             card,
+            raw: Raw::open()?,
             marked: None,
             carried: BTreeMap::new(),
             carriers: BTreeMap::new(),
@@ -85,10 +93,15 @@ impl<'c> Node<'c> {
     }
 
     /// Takes up the taps that an agent before this one left held, for the
-    /// cluster's word to say what becomes of them.
+    /// cluster's word to say what becomes of them. A queue whose tap is gone
+    /// went with nobody: it is removed.
     fn take_up(&mut self) -> anyhow::Result<()> {
         for tap in queue::taps()? {
-            if let Some(private) = self.programs.at(tap)? {
+            if !host::has_device(tap) {
+                let queue = Queue::of(tap)?;
+                self.programs.stop_holding(tap, &queue)?;
+                queue.remove()?;
+            } else if let Some(private) = self.programs.at(tap)? {
                 self.hold(private, tap)?;
             }
         }
@@ -203,6 +216,7 @@ impl<'c> Node<'c> {
         let fresh = self.look(view.given.values().map(|given| given.private), asked)?;
         self.settle_kept(view, &fresh)?;
         self.settle_arrived(view, &fresh, known)?;
+        self.wake()?;
         let machines = view
             .given
             .iter()
@@ -313,6 +327,7 @@ impl<'c> Node<'c> {
                     tap,
                     queue,
                     keeper: None,
+                    woken: false,
                 }))
             }
         }
@@ -336,6 +351,7 @@ impl<'c> Node<'c> {
         };
         if held.keeper.is_none() {
             held.keeper = Some(Keeper::start(client, kept, held.queue.clone()));
+            held.woken = false;
         }
         Ok(())
     }
@@ -401,6 +417,30 @@ impl<'c> Node<'c> {
             }
         }
         self.here = here;
+        Ok(())
+    }
+
+    /// Stirs the connections of each machine that has begun to be kept here:
+    /// it was silent, or what it had waiting was lost with the agent before.
+    /// Its first point is safe by then, so it runs and what it says will leave.
+    fn wake(&mut self) -> anyhow::Result<()> {
+        let gateway = self.programs.network()?.gateway.into();
+        for (private, held) in &mut self.taps {
+            let Some(keeper) = held.keeper.as_ref().filter(|_| !held.woken) else {
+                continue;
+            };
+            if keeper.safe_since().is_none() || !self.here.contains(&keeper.kept.machine) {
+                continue;
+            }
+            held.woken = true;
+            for flow in self.programs.opened(*private)? {
+                for frame in wake::frames(&flow, gateway).into_iter().flatten() {
+                    if let Err(error) = self.raw.send(held.tap, &frame) {
+                        tracing::debug!("a connection is left to wake by itself: {error}");
+                    }
+                }
+            }
+        }
         Ok(())
     }
 

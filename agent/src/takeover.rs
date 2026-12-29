@@ -75,18 +75,51 @@ pub fn wanted(machines: &[Machine], lost: &BTreeSet<String>) -> Vec<Task> {
         .collect()
 }
 
-/// The takeovers that an agent began and did not end: the machine is gone,
-/// and a point of it still says that one is under way.
-pub async fn left_undone(client: &Client, machines: &[Machine]) -> anyhow::Result<Vec<Task>> {
-    let points = client.points().list().label(TAKING, "yes").await?;
-    Ok(points
-        .into_iter()
-        .filter(|point| point.state == PointState::Ready)
-        .filter(|point| !machines.iter().any(|machine| machine.id == point.of))
-        .map(|point| Task::Finish {
-            point: Box::new(point),
-        })
-        .collect())
+/// What becomes of a takeover that an agent began and did not end.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Fate {
+    /// The machine is removed: only the copy is left to make.
+    Finish,
+    /// The machine is still there, on a lost server: it is begun anew.
+    Begin,
+    /// The server is back with the machine on it. Left there, the plan would
+    /// bring the machine back once its owner has removed it.
+    CallOff,
+}
+
+/// `on` is the worker of the machine, if the cluster still has the machine.
+fn fate(on: Option<Option<&str>>, dead: &BTreeSet<String>) -> Fate {
+    match on {
+        None => Fate::Finish,
+        Some(Some(on)) if !dead.contains(on) => Fate::CallOff,
+        Some(_) => Fate::Begin,
+    }
+}
+
+/// The takeovers left to finish. Those that are not needed any more are
+/// called off, but for the ones `under_way` here.
+pub async fn left_undone(
+    client: &Client,
+    machines: &[Machine],
+    dead: &BTreeSet<String>,
+    under_way: &BTreeSet<String>,
+) -> anyhow::Result<Vec<Task>> {
+    let mut tasks = Vec::new();
+    for point in client.points().list().label(TAKING, "yes").await? {
+        let machine = machines.iter().find(|machine| machine.id == point.of);
+        let on = machine.map(|machine| machine.on.as_ref().map(ToString::to_string));
+        match fate(on.as_ref().map(Option::as_deref), dead) {
+            Fate::Finish if point.state == PointState::Ready => tasks.push(Task::Finish {
+                point: Box::new(point),
+            }),
+            Fate::CallOff if !under_way.contains(&point.of.to_string()) => {
+                client.point(&point.id).remove().await?;
+                tracing::info!(machine = %point.of, "its server is back: it is not carried on");
+            }
+            _ => {}
+        }
+    }
+    Ok(tasks)
 }
 
 pub async fn run(client: &Client, task: Task) -> anyhow::Result<()> {
@@ -239,4 +272,18 @@ async fn make(client: &Client, point: &Point, plan: &Plan) -> anyhow::Result<Mac
         create = create.block(with);
     }
     Ok(create.await?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_takeover_cut_short_is_finished_begun_anew_or_called_off() {
+        let dead = BTreeSet::from(["w-0".to_owned()]);
+        assert_eq!(fate(None, &dead), Fate::Finish, "the machine is removed");
+        assert_eq!(fate(Some(Some("w-0")), &dead), Fate::Begin);
+        assert_eq!(fate(Some(Some("w-1")), &dead), Fate::CallOff);
+        assert_eq!(fate(Some(None), &dead), Fate::Begin, "it is on no worker");
+    }
 }

@@ -44,33 +44,63 @@ fn plug(device: &str) -> anyhow::Result<()> {
     .map(drop)
 }
 
+/// Whether the pair of `out` was made to the end: `out` is set up last. An
+/// agent may end between any two of the steps, and the next one finds the rest.
+fn is_whole(out: &str) -> bool {
+    const UP: u32 = 1;
+    std::fs::read_to_string(format!("/sys/class/net/{out}/flags"))
+        .ok()
+        .and_then(|flags| u32::from_str_radix(flags.trim().trim_start_matches("0x"), 16).ok())
+        .is_some_and(|flags| flags & UP == UP)
+}
+
+/// The steps that make a pair, in order. Holding from the first packet on:
+/// the discipline is there before the device is up.
+fn steps(name: &str, out: &str) -> [Step; 6] {
+    let (name, out) = (name.to_owned(), out.to_owned());
+    let quiet = |device: String| -> Step { Box::new(move || without_ipv6(&device)) };
+    let up = |device: String| -> Step {
+        Box::new(move || run("ip", &["link", "set", &device, "arp", "off", "up"]).map(drop))
+    };
+    let (first, second) = (name.clone(), out.clone());
+    let pair: Step = Box::new(move || {
+        let words = [
+            "link", "add", &first, "mtu", MTU, "type", "veth", "peer", "name", &second, "mtu", MTU,
+        ];
+        run("ip", &words).map(drop)
+    });
+    let plugged = name.clone();
+    [
+        pair,
+        quiet(name.clone()),
+        quiet(out.clone()),
+        Box::new(move || plug(&plugged)),
+        up(name),
+        up(out),
+    ]
+}
+
+type Step = Box<dyn Fn() -> anyhow::Result<()>>;
+
+fn without_ipv6(device: &str) -> anyhow::Result<()> {
+    let path = format!("/proc/sys/net/ipv6/conf/{device}/disable_ipv6");
+    match std::fs::write(path, "1") {
+        // The host has no IPv6 at all.
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        done => Ok(done?),
+    }
+}
+
 impl Queue {
-    /// The queue of `tap`, made when it is not there.
+    /// The queue of `tap`, made when it is not there, or not whole.
     pub fn of(tap: u32) -> anyhow::Result<Self> {
         let (name, out) = (format!("hl{tap}"), format!("hl{tap}o"));
-        if index(&name).is_err() {
-            run(
-                "ip",
-                &[
-                    "link", "add", &name, "mtu", MTU, "type", "veth", "peer", "name", &out, "mtu",
-                    MTU,
-                ],
-            )?;
-            for device in [&name, &out] {
-                std::fs::write(
-                    format!("/proc/sys/net/ipv6/conf/{device}/disable_ipv6"),
-                    "1",
-                )
-                .or_else(|error| match error.kind() {
-                    std::io::ErrorKind::NotFound => Ok(()),
-                    _ => Err(error),
-                })?;
+        if !is_whole(&out) {
+            if index(&name).is_ok() {
+                run("ip", &["link", "del", &name])?;
             }
-            // Holding from the first packet on: the discipline is there
-            // before the device is up.
-            plug(&name)?;
-            for device in [&name, &out] {
-                run("ip", &["link", "set", device, "arp", "off", "up"])?;
+            for step in steps(&name, &out) {
+                step()?;
             }
         }
         Ok(Self {
@@ -142,4 +172,33 @@ pub fn undo() -> anyhow::Result<()> {
         run("ip", &["link", "del", &format!("hl{tap}")])?;
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// No device of the host has a number this high.
+    const NO_TAP: u32 = 4_000_000_000;
+
+    #[test]
+    #[ignore = "makes network devices: run as root with --include-ignored"]
+    fn a_queue_cut_short_after_any_step_is_made_whole_by_the_next_agent() {
+        for cut in 0..=6 {
+            let tap = NO_TAP + cut;
+            let (name, out) = (format!("hl{tap}"), format!("hl{tap}o"));
+            for step in steps(&name, &out).iter().take(cut as usize) {
+                step().expect("a step");
+            }
+            let queue = Queue::of(tap).expect("the next agent's queue");
+            let discipline = run("tc", &["qdisc", "show", "dev", &name]);
+            let (whole, up) = (is_whole(&out), is_whole(&name));
+            queue.remove().expect("removed");
+            assert!(whole && up, "cut after {cut} steps, an end is not up");
+            assert!(
+                discipline.expect("shown").contains("plug"),
+                "cut after {cut} steps, nothing holds"
+            );
+        }
+    }
 }

@@ -1,16 +1,21 @@
 """Everything goes wrong for a kept machine, one thing after another.
 
 The agent beside it is killed, it is moved live, the agent is killed there, its server loses power, and the agent that
-carries it on is killed half way through. `planned` as the first word kills that last agent once it has written down what
-it is about to do; `removed`, or nothing, once the lost machine is removed. Nothing here helps: this opens connections,
-breaks things and watches from outside.
+carries it on is killed half way through. The first word says when: `planned`, once it has written down what it is about
+to do; `removed`, or nothing, once the lost machine is removed; `queued`, while it makes the queue that the copy's output
+is to wait in. Nothing here helps: this opens connections, breaks things and watches from outside.
 """
 
 import socket
 import sys
 import time
 
-from common import KEPT, Outside, cut_power, kill_agent, log_of, machines, points, say, start_talking, verdict, vx, wait_until
+from common import KEPT, Outside, cut_power, kill_agent, log_of, machines, on, points, say, start_talking, verdict, vx, wait_until
+
+
+# Watched on the node itself: the queue is made within a few milliseconds.
+KILL_AT_THE_QUEUE = """sudo sh -c 'agent=$(pidof holdline)
+until set -- /sys/class/net/hl*; [ -e "$1" ]; do :; done; kill -9 $agent; pkill -9 -x tc; pkill -9 -x ip'"""
 
 
 def greeted(port: dict) -> str:
@@ -48,11 +53,14 @@ def main() -> int:
     begin = time.monotonic()
     cut_power("worker-1")
     say("worker-1 loses power")
-    if "planned" in sys.argv:
+    if "queued" in sys.argv:
+        on("worker-0", KILL_AT_THE_QUEUE)
+    elif "planned" in sys.argv:
         wait_until(lambda: any("holdline-plan" in p["labels"] for p in points()), 60, 0.02)
     else:
         wait_until(lambda: all(m["id"] != machine for m in machines()), 60, 0.02)
-    kill_agent("worker-0")
+    if "queued" not in sys.argv:
+        kill_agent("worker-0")
     say("the agent that carries it on is killed; machines now:", [(m["name"], m["phase"]) for m in machines()])
     then("its server lost, its rescue killed half way", begin, 0, 45)
     then("after it", time.monotonic(), 6)

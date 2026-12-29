@@ -19,6 +19,13 @@ fn ip(words: &[&str]) -> anyhow::Result<String> {
     run("ip", words)
 }
 
+/// Whether a device of this host has the number `index`.
+pub fn has_device(index: u32) -> bool {
+    let mut name = [0; libc::IF_NAMESIZE];
+    // SAFETY: the buffer is as long as the call may write.
+    !unsafe { libc::if_indextoname(index, name.as_mut_ptr()) }.is_null()
+}
+
 /// The device, the route through it and the rule that sends the marked there.
 pub fn way_out(mtu: u16) -> anyhow::Result<()> {
     let mtu = mtu.to_string();
@@ -101,6 +108,12 @@ mod tests {
         assert!(
             text.contains("ip saddr @machines ip daddr != @beside meta mark set 0x686c notrack")
         );
+    }
+
+    #[test]
+    fn the_first_device_is_there_and_one_without_a_number_is_not() {
+        assert!(has_device(1));
+        assert!(!has_device(0));
     }
 
     #[test]
