@@ -8,7 +8,7 @@ import time
 
 from common import (
     FAR, HERE, KEPT, OWN, STARTS, Outside, cut_power, log_of, packets, points, private, said_by, say, start, verdict, vx, wait_until,
-    wait_until_dead,
+    wait_until_dead, words_of,
 )
 
 MANY, PORTS = 1000, 12
@@ -35,6 +35,10 @@ def main() -> int:
     lost = start("own", LABELS, "python3", "-c", code, "own", FAR, str(MANY), options=options)
     wait_until(lambda: len(outside.of("own")) >= MANY, STARTS)
     say(f"{len(outside.of('own'))} of {MANY} connections are open")
+    if len(outside.of("own")) < MANY:
+        say(f"the machine is {machine_named('own')['phase']}, and says:\n{words_of(lost)}")
+        say("the agent on worker-0 says:\n" + log_of("worker-0", int(STARTS)))
+        return verdict("CROWDED", False, "the machine did not open its connections")
     led_to = {8000 + n: vx("port", "allocate", "ports", "tcp", "--to", f"{lost}:eth0:{8000 + n}") for n in range(PORTS)}
     ports, first_port = {port["id"]: to for to, port in led_to.items()}, led_to[8000]
     start("waiting", KEPT, "python3", "-c", (HERE / "inside.py").read_text(), "waiting", FAR, node="worker-1")

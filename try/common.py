@@ -73,6 +73,12 @@ def log_of(node: str, seconds: int) -> str:
     return on(node, f"sudo journalctl -u holdline -o cat --no-pager --since -{seconds}s")
 
 
+def words_of(machine: str) -> str:
+    """The last of what the program in the machine has written."""
+    done = subprocess.run(["vx", "machine", "logs", machine, "--tail", "20"], env=_env, capture_output=True, text=True)
+    return done.stdout + done.stderr
+
+
 def private(machine: str) -> str:
     """The machine's address in the cluster."""
     return next(net["address"] for net in vx("machine", "get", machine)["shape"]["devices"] if net.get("address"))

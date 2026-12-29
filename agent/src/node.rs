@@ -515,6 +515,10 @@ impl<'c> Node<'c> {
             Entry::Vacant(free) => {
                 let queue = Queue::of(tap)?;
                 self.programs.hold(private, tap, &queue)?;
+                // It is held all the same: only bursts are lost sooner.
+                if let Err(error) = queue.deepen(tap) {
+                    tracing::warn!("a held tap keeps its own length: {error:#}");
+                }
                 Ok(free.insert(Tap::held(tap, queue)))
             }
         }

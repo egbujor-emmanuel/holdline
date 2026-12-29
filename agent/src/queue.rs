@@ -6,12 +6,19 @@
 use anyhow::Context;
 
 use crate::command::run;
+use crate::host::device;
 
 /// How much may wait, in bytes: past it packets are lost as on a full link,
 /// and sent again by whoever sent them.
 const LIMIT: &str = "67108864";
 /// The queue of an ingress node, for all machines that are away.
 const AWAY: &str = "hlaway";
+/// How many packets the tap of a held machine takes at once. What waited is let
+/// go together, so the answers come together too: a thousand connections fill
+/// the thousand that virtax gives a tap, and TCP waits longer after each loss.
+const DEEP: u32 = 16_384;
+/// Before the length the tap had, in the other name of a queue's second end.
+const WAS: &str = "holdline: its tap took ";
 /// The other name of a queue whose machine has no point from before it was held.
 const COVERED: &str = "holdline: held since its first point";
 /// Larger than any machine's packet, so that none is refused for its size.
@@ -31,6 +38,12 @@ fn index(device: &str) -> anyhow::Result<u32> {
         .with_context(|| format!("there is no device {device}"))?
         .trim()
         .parse()?)
+}
+
+fn set_depth(device: &str, packets: u32) -> anyhow::Result<()> {
+    let packets = packets.to_string();
+    let words = ["link", "set", "dev", device, "txqueuelen", &packets];
+    run("ip", &words).map(drop)
 }
 
 /// Gives `device` the discipline, holding from the first packet on.
@@ -136,6 +149,40 @@ impl Queue {
         run("ip", &["link", "set", &self.name, "up"]).map(drop)
     }
 
+    /// Makes room at the tap for what comes back at once, and notes how much
+    /// there was: the note is there first, for an agent may end in between.
+    pub fn deepen(&self, tap: u32) -> anyhow::Result<()> {
+        let device = device(tap).with_context(|| format!("tap {tap} is gone"))?;
+        let path = format!("/sys/class/net/{device}/tx_queue_len");
+        let depth: u32 = std::fs::read_to_string(path)?.trim().parse()?;
+        if depth >= DEEP {
+            return Ok(());
+        }
+        let (out, note) = (format!("{}o", self.name), format!("{WAS}{depth}"));
+        run("ip", &["link", "set", "dev", &out, "alias", &note])?;
+        set_depth(&device, DEEP)
+    }
+
+    /// Gives the tap back the length it had, if it is still there.
+    fn give_back(&self) -> anyhow::Result<()> {
+        let note = std::fs::read_to_string(format!("/sys/class/net/{}o/ifalias", self.name));
+        let depth = note
+            .ok()
+            .and_then(|note| note.trim().strip_prefix(WAS)?.parse().ok());
+        let tap = self.name.strip_prefix("hl").and_then(|n| n.parse().ok());
+        let (Some(depth), Some(tap)) = (depth, tap) else {
+            return Ok(());
+        };
+        let Some(device) = device(tap) else {
+            return Ok(());
+        };
+        match set_depth(&device, depth) {
+            // It went away with its machine just now.
+            Err(_) if index(&device).is_err() => Ok(()),
+            done => done,
+        }
+    }
+
     /// Whether every point there is of its machine was taken while it was held.
     /// The kernel keeps the mark for as long as the queue is there.
     pub fn is_covered(&self) -> bool {
@@ -188,6 +235,7 @@ impl Queue {
         if index(&self.name).is_err() {
             return Ok(());
         }
+        self.give_back()?;
         run("ip", &["link", "del", &self.name]).map(drop)
     }
 }
@@ -209,8 +257,9 @@ pub fn taps() -> anyhow::Result<Vec<u32>> {
 pub fn undo() -> anyhow::Result<()> {
     let taps = taps()?.into_iter().map(|tap| format!("hl{tap}"));
     for name in taps.chain([AWAY.to_owned()]) {
-        if index(&name).is_ok() {
-            run("ip", &["link", "del", &name])?;
+        if let (Ok(into), out) = (index(&name), index(&format!("{name}o"))) {
+            let out = out.unwrap_or_default();
+            Queue { name, into, out }.remove()?;
         }
     }
     Ok(())
@@ -219,6 +268,36 @@ pub fn undo() -> anyhow::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    #[ignore = "makes network devices: run as root with --include-ignored"]
+    fn a_held_tap_has_more_room_and_gets_its_own_length_back() {
+        const TAP: &str = "holdline-test";
+        let depth = || {
+            std::fs::read_to_string(format!("/sys/class/net/{TAP}/tx_queue_len"))
+                .expect("a length")
+                .trim()
+                .to_owned()
+        };
+        run("ip", &["tuntap", "add", "name", TAP, "mode", "tap"]).expect("a tap");
+        set_depth(TAP, 700).expect("its own length");
+        let tap = index(TAP).expect("its number");
+        let queue = Queue::of(tap).expect("its queue");
+        let mut depths = Vec::new();
+        // The second is the next agent's, which finds it done.
+        for queue in [&queue, &Queue::of(tap).expect("the same queue")] {
+            queue.deepen(tap).expect("made longer");
+            depths.push(depth());
+        }
+        queue.remove().expect("removed");
+        depths.push(depth());
+        let again = Queue::of(tap).expect("its queue");
+        again.deepen(tap).expect("made longer");
+        run("ip", &["link", "del", TAP]).expect("the tap goes first");
+        let gone = again.remove();
+        assert_eq!(depths, ["16384", "16384", "700"]);
+        gone.expect("a queue whose tap is gone goes as well");
+    }
 
     /// No device of the host has a number this high.
     const NO_TAP: u32 = 4_000_000_000;
