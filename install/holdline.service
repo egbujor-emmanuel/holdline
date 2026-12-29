@@ -8,6 +8,7 @@ StartLimitIntervalSec=0
 
 [Service]
 Type=notify
+Environment=RUST_LOG=holdline=debug
 ExecStart=/usr/local/bin/holdline run
 Restart=always
 RestartSec=1
