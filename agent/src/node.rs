@@ -108,6 +108,9 @@ impl<'c> Node<'c> {
             _ => None,
         };
         let programs = Self::programs(config, ingress.as_ref())?;
+        if let Err(error) = host::make_room() {
+            tracing::warn!("much let go at once may be lost: {error:#}");
+        }
         let mut node = Self {
             config,
             client,

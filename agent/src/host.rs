@@ -6,6 +6,8 @@ use std::collections::BTreeSet;
 use std::fmt::Write as _;
 use std::net::Ipv4Addr;
 
+use holdline_maps::MOST_WAITING;
+
 use crate::command::{given, run};
 use crate::view::Block;
 
@@ -143,9 +145,36 @@ pub fn is_in_order() -> bool {
         && marks.is_ok_and(|marks| marks.contains("notrack"))
 }
 
+/// How many packets may wait for one processor of this host. What a point lets
+/// go comes at once, past the 1,000 there are by default, and the rest would be
+/// lost: the machine's own, and with them whatever else comes that way.
+const BACKLOG: &str = "/proc/sys/net/core/netdev_max_backlog";
+const BACKLOG_WANTED: u32 = 2 * MOST_WAITING;
+/// What it was before.
+const BACKLOG_BEFORE: &str = "/var/lib/holdline/netdev_max_backlog";
+
+/// Has room for all that is let go together.
+pub fn make_room() -> anyhow::Result<()> {
+    let now = std::fs::read_to_string(BACKLOG)?;
+    if now.trim().parse::<u32>()? >= BACKLOG_WANTED {
+        return Ok(());
+    }
+    crate::run::write(BACKLOG_BEFORE, now.as_bytes())?;
+    Ok(std::fs::write(BACKLOG, BACKLOG_WANTED.to_string())?)
+}
+
+fn no_room() -> anyhow::Result<()> {
+    match std::fs::read_to_string(BACKLOG_BEFORE) {
+        Ok(before) => Ok(std::fs::write(BACKLOG, before)?),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(error) => Err(error.into()),
+    }
+}
+
 /// Takes back all of the above; machines leave under the worker's address
 /// again.
 pub fn undo() -> anyhow::Result<()> {
+    no_room()?;
     nft("table ip holdline {}\ndelete table ip holdline\n")?;
     no_rule()?;
     if ip(&["link", "show", DEVICE]).is_ok() {
