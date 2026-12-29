@@ -7,13 +7,12 @@ import sys
 import time
 
 from common import (
-    FAR, HERE, KEPT, OWN, STARTS, Outside, cut_power, log_of, packets, points, private, said_by, say, start, verdict, vx, wait_until,
+    FAR, HERE, KEPT, OWN, STARTS, Outside, cut_power, log_of, points, private, said_by, say, start, verdict, vx, wait_until,
     wait_until_dead, words_of,
 )
 
 MANY, PORTS = 200, 12
 NEXT = "203.0.113.51"  # the neighbour's address
-PAST = "opened a connection past its share, which a takeover will not know"
 LABELS = KEPT | {f"team-{n:02}": "payments " * 20 for n in range(18)}
 TAGS = {"nightly", "eu"}
 
@@ -45,10 +44,11 @@ def main() -> int:
     start("waiting", KEPT, "python3", "-c", (HERE / "inside.py").read_text(), "waiting", FAR, node="worker-1")
     noisy = (HERE / "inside_noisy.py").read_text()
     start("noisy", KEPT | {"holdline": NEXT}, "python3", "-c", noisy, FAR, private(lost))
+    flooded = wait_until(lambda: "flooded" in outside.sources, STARTS)
+    say("the neighbour has said that it opens 20,000 connections, and as many in the other's name:", flooded)
     owners = vx("machine", "capture", lost, "--name", "the owners own")["id"]
     wait_until(lambda: any(p["id"] == owners and p["ready"] for p in points()), 30)
     before = len(outside.of("own")) == MANY and outside.all_say_more("own", 90)
-    say("connections the neighbour opened past its share:", (packets("worker-0") or {}).get(PAST))
 
     cut_power("worker-0")
     say("worker-0 loses power; the machine that waits for the address runs on worker-1")
@@ -62,6 +62,7 @@ def main() -> int:
     labels = {key: value for key, value in copy["labels"].items() if key not in ("holdline-carried", "holdline-has")}
     in_use = {device["disk"] for m in vx("machine", "list")["machines"] for device in m["shape"]["devices"] if "disk" in device}
     checks = {
+        "the neighbour got to say more than its share": flooded,
         "every connection goes on": before and after and len(outside.of("own")) == MANY,
         "it has every label and tag": labels == LABELS and set(copy["tags"]) == TAGS,
         "every public port leads to it": all(led[p]["machine"] == copy["id"] and led[p]["port"] == to for p, to in ports.items()),
