@@ -6,6 +6,7 @@ import os
 import resource
 import socket
 import socketserver
+import struct
 import subprocess
 import sys
 import threading
@@ -26,6 +27,7 @@ KINDS = "tick", "load"
 STUCK = 5.0  # a connection silent this long at the end of a phase is lost
 STARTS = 180.0  # so long a machine may take to start, on a slow computer
 BLOCK = 1024  # times a SHA-256, in one piece of a download
+BYTES_ACKED = 120  # where the kernel says so in its struct tcp_info
 
 _begun = time.monotonic()
 _env = dict(os.environ)
@@ -161,6 +163,21 @@ class Went:
         return self.going == self.all == TICKS + LOADS
 
 
+def _note_answers(s: socket.socket, flow: Flow) -> None:
+    """Notes when the machine has said that it has more of a download. That more fits into this side's own buffer says less:
+    after a silence TCP begins slowly, and it may take ten seconds until a buffer that was full has room for a block."""
+    before = None
+    while flow.end is None:
+        try:
+            has = struct.unpack_from("Q", s.getsockopt(socket.IPPROTO_TCP, socket.TCP_INFO, 128), BYTES_ACKED)[0]
+        except OSError:
+            return
+        if has != before:
+            flow.at.append(time.monotonic())
+            before = has
+        time.sleep(0.02)
+
+
 class Outside:
     """The far side. It holds its end of each connection open and never opens one itself."""
 
@@ -206,9 +223,9 @@ class Outside:
 
     @staticmethod
     def _send(s: socket.socket, _: Iterable[bytes], flow: Flow) -> None:
+        threading.Thread(target=_note_answers, args=(s, flow), daemon=True).start()
         for i in range(sys.maxsize):
             s.sendall(hashlib.sha256(b"%d" % i).digest() * BLOCK)
-            flow.at.append(time.monotonic())
             time.sleep(0.05)
 
     def of(self, machine: str) -> list[Flow]:
