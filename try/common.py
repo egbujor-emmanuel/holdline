@@ -25,7 +25,7 @@ KEPT = {"holdline": OWN, "holdline-keep": "yes"}
 TICKS, LOADS = 4, 2  # what inside.py opens in each machine
 KINDS = "tick", "load"
 STUCK = 5.0  # a connection silent this long at the end of a phase is lost
-STARTS = 180.0  # so long a machine may take to start, on a slow computer
+STARTS = 480.0  # so long a machine may take to start: on some of GitHub's computers one of plain virtax takes three minutes
 BLOCK = 1024  # times a SHA-256, in one piece of a download
 BYTES_ACKED = 120  # where the kernel says so in its struct tcp_info
 

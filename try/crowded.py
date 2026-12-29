@@ -12,6 +12,7 @@ from common import (
 )
 
 MANY, PORTS = 200, 12
+SPEAKS = 300  # so long a slow computer may take until each has spoken; how long it was is said
 NEXT = "203.0.113.51"  # the neighbour's address
 LABELS = KEPT | {f"team-{n:02}": "payments " * 20 for n in range(18)}
 TAGS = {"nightly", "eu"}
@@ -48,12 +49,12 @@ def main() -> int:
     say("the neighbour has said that it opens 20,000 connections, and as many in the other's name:", flooded)
     owners = vx("machine", "capture", lost, "--name", "the owners own")["id"]
     wait_until(lambda: any(p["id"] == owners and p["ready"] for p in points()), 30)
-    before = len(outside.of("own")) == MANY and outside.all_say_more("own", 90)
+    before = len(outside.of("own")) == MANY and outside.all_say_more("own", SPEAKS)
 
     cut_power("worker-0")
     say("worker-0 loses power; the machine that waits for the address runs on worker-1")
     wait_until_dead("worker-0")
-    after = outside.all_say_more("own", 120)
+    after = outside.all_say_more("own", SPEAKS)
 
     begin, on_the_disk = time.monotonic(), said_by(first_port, 40)
     say(f"asked for what is on its second disk, it says {on_the_disk!r} after {time.monotonic() - begin:.1f} s")
