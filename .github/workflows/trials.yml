@@ -38,6 +38,8 @@ jobs:
       matrix:
         it: ${{ fromJSON(needs.plan.outputs.trials) }}
     steps:
+      - name: One of the processors it freezes on
+        run: grep -m1 "model name" /proc/cpuinfo; grep -qE "EPYC (7763|9V74)" /proc/cpuinfo
       - uses: actions/checkout@v7
       - name: Room for five servers
         run: |
