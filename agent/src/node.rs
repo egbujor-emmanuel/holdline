@@ -214,6 +214,11 @@ impl<'c> Node<'c> {
             }
         }
         self.carriers = carriers;
+        let given = view.given.values();
+        let machines = given
+            .map(|given| (given.private, (given.machine.as_str(), given.carried)))
+            .collect();
+        known.settle(&machines, now);
         match self.config.role {
             Role::Worker => self.settle_worker(view, asked, &there, known),
             Role::Ingress => self.settle_ingress(view, lives, known),
@@ -264,7 +269,7 @@ impl<'c> Node<'c> {
         view: &View,
         asked: Option<Instant>,
         there: &BTreeMap<&str, Ipv4Addr>,
-        known: &mut Flows,
+        known: &Flows,
     ) -> anyhow::Result<()> {
         // Held before it may send under its address, never after.
         let now = Instant::now();
@@ -281,7 +286,7 @@ impl<'c> Node<'c> {
         let fresh = self.look(matter, asked)?;
         self.settle_kept(view, &fresh)?;
         self.settle_arrived(view, &fresh, known)?;
-        self.wake()?;
+        self.wake(known)?;
         let machines = view
             .given
             .iter()
@@ -440,6 +445,9 @@ impl<'c> Node<'c> {
         let Some(held) = self.taps.remove(&private) else {
             return Ok(());
         };
+        let kept = held.keeper.as_ref().map(|keeper| keeper.kept.clone());
+        // It asks for no other point from here on, and leaves the queue alone.
+        drop(held.keeper);
         let whose = held.whose.as_deref().unwrap_or("one not known yet");
         tracing::info!(machine = whose, "is kept here no more");
         self.programs.stop_holding(held.tap, &held.queue)?;
@@ -452,12 +460,7 @@ impl<'c> Node<'c> {
             Word::Nobody | Word::Nobodys => None,
         };
         let lives_on = there.is_some() && there == held.whose.as_deref();
-        if let (Some(keeper), Some(client), true) =
-            (held.keeper, self.client.borrow().clone(), lives_on)
-        {
-            let kept = keeper.kept.clone();
-            // It asks for no other point from here on.
-            drop(keeper);
+        if let (Some(kept), Some(client), true) = (kept, self.client.borrow().clone(), lives_on) {
             tokio::spawn(async move {
                 if let Err(error) = forget_points(&client, &kept).await {
                     tracing::warn!(machine = %kept.machine, "its points stay: {error:#}");
@@ -474,12 +477,8 @@ impl<'c> Node<'c> {
         &mut self,
         view: &View,
         fresh: &BTreeSet<Ipv4Addr>,
-        known: &mut Flows,
+        known: &Flows,
     ) -> anyhow::Result<()> {
-        known.forget_gone(
-            |machine| view.given.values().any(|given| given.private == machine),
-            Instant::now(),
-        );
         let mut here = BTreeSet::new();
         for given in view.given.values() {
             // The word of a copy may come after its tap, and until then the
@@ -503,7 +502,11 @@ impl<'c> Node<'c> {
     /// Stirs the connections of each machine that has begun to be kept here:
     /// it was silent, or what it had waiting was lost with the agent before.
     /// Its first point is safe by then, so it runs and what it says will leave.
-    fn wake(&mut self) -> anyhow::Result<()> {
+    ///
+    /// Which they are the last to keep it has told, this agent itself or the one
+    /// before it among them. Of a machine that nobody has kept only virtax
+    /// knows, whose record has every connection that has ended as well.
+    fn wake(&mut self, known: &Flows) -> anyhow::Result<()> {
         let gateway = self.programs.network()?.gateway.into();
         for (private, held) in &mut self.taps {
             let Some(keeper) = &held.keeper else {
@@ -515,9 +518,10 @@ impl<'c> Node<'c> {
             let flows = match &held.stirring {
                 Stirring::Awake(_) => continue,
                 Stirring::Looking(found) => match found.get() {
-                    Some(flows) => flows,
+                    Some(flows) => flows.as_slice(),
                     None => continue,
                 },
+                Stirring::Asleep if known.told(*private).is_some() => known.of(*private),
                 Stirring::Asleep => {
                     held.stirring = Stirring::Looking(opened_by(*private));
                     continue;
@@ -570,16 +574,7 @@ impl<'c> Node<'c> {
         Ok(())
     }
 
-    fn settle_ingress(
-        &mut self,
-        view: &View,
-        lives: &Lives,
-        known: &mut Flows,
-    ) -> anyhow::Result<()> {
-        known.forget_gone(
-            |machine| view.given.values().any(|given| given.private == machine),
-            Instant::now(),
-        );
+    fn settle_ingress(&mut self, view: &View, lives: &Lives, known: &Flows) -> anyhow::Result<()> {
         let lease = programs::monotonic()
             + u64::try_from(self.config.gone_after().as_nanos()).unwrap_or(u64::MAX);
         let now = Instant::now();

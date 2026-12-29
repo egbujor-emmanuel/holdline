@@ -222,9 +222,15 @@ pub struct Flows {
     speaks: HashMap<Ipv4Addr, String>,
     /// By the node it comes from.
     coming: HashMap<String, Coming>,
+    /// The machine that has each address, by its id.
+    whose: HashMap<Ipv4Addr, String>,
     /// Since when a machine that is known of is there no more.
     gone: HashMap<Ipv4Addr, Instant>,
 }
+
+/// The machines that have an address of their own now, by their private ones:
+/// the id of each, and whether it is the copy of a lost one.
+pub type There<'v> = BTreeMap<Ipv4Addr, (&'v str, bool)>;
 
 impl Flows {
     /// Takes what the node `from` says of a machine on it. The connections are
@@ -273,15 +279,30 @@ impl Flows {
         self.speaks.get(&machine).is_some_and(|on| heard(on))
     }
 
-    pub fn of(&self, machine: Ipv4Addr) -> &[FlowKey] {
-        self.of.get(&machine).map_or(&[], Vec::as_slice)
+    /// Its connections, if anyone has told of them, be it that it has none.
+    pub fn told(&self, machine: Ipv4Addr) -> Option<&[FlowKey]> {
+        self.of.get(&machine).map(Vec::as_slice)
     }
 
-    /// Forgets the machines that have not been `there` for [`LINGERS`].
-    pub fn forget_gone(&mut self, there: impl Fn(Ipv4Addr) -> bool, now: Instant) {
+    pub fn of(&self, machine: Ipv4Addr) -> &[FlowKey] {
+        self.told(machine).unwrap_or_default()
+    }
+
+    /// Forgets the machines that have not been `there` for [`LINGERS`], and
+    /// what was known of one whose address another has now: only a copy has
+    /// the connections of the one before it.
+    pub fn settle(&mut self, there: &There<'_>, now: Instant) {
+        for (address, (machine, is_copy)) in there {
+            if self.whose.get(address).is_none_or(|whose| whose != machine) {
+                let before = self.whose.insert(*address, (*machine).to_owned());
+                if before.is_some() && !is_copy {
+                    self.of.remove(address);
+                }
+            }
+        }
         let gone = &mut self.gone;
         self.of.retain(|machine, _| {
-            if there(*machine) {
+            if there.contains_key(machine) {
                 gone.remove(machine);
                 return true;
             }
@@ -290,7 +311,9 @@ impl Flows {
         let of = &self.of;
         gone.retain(|machine, _| of.contains_key(machine));
         self.speaks
-            .retain(|machine, _| there(*machine) || of.contains_key(machine));
+            .retain(|machine, _| there.contains_key(machine) || of.contains_key(machine));
+        self.whose
+            .retain(|machine, _| there.contains_key(machine) || of.contains_key(machine));
     }
 
     /// All that is known, for the agent after this one; the same bytes for
@@ -487,18 +510,33 @@ mod tests {
     fn those_of_a_lost_machine_wait_for_its_copy_and_not_for_ever() {
         let (mut flows, start) = (Flows::default(), Instant::now());
         told(&mut flows, "w-0", &Here::With(many(1)), 1);
-        flows.forget_gone(|_| false, start);
-        flows.forget_gone(|_| false, start + LINGERS / 2);
+        let (none, there) = (There::new(), There::from([(MACHINE, ("mch_a", false))]));
+        flows.settle(&none, start);
+        flows.settle(&none, start + LINGERS / 2);
         assert_eq!(flows.of(MACHINE), many(1));
-        flows.forget_gone(|_| true, start + LINGERS);
-        flows.forget_gone(|_| false, start + LINGERS * 2);
+        flows.settle(&there, start + LINGERS);
+        flows.settle(&none, start + LINGERS * 2);
         assert_eq!(
             flows.of(MACHINE),
             many(1),
             "it was there again: counted anew"
         );
-        flows.forget_gone(|_| false, start + LINGERS * 3);
+        flows.settle(&none, start + LINGERS * 3);
         assert!(flows.of(MACHINE).is_empty());
+    }
+
+    #[test]
+    fn a_copy_has_the_connections_of_the_one_before_and_a_new_machine_has_not() {
+        let now = Instant::now();
+        for (is_copy, left) in [(true, many(3)), (false, Vec::new())] {
+            let mut flows = Flows::default();
+            told(&mut flows, "w-0", &Here::With(many(3)), 1);
+            flows.settle(&There::from([(MACHINE, ("mch_a", false))]), now);
+            assert_eq!(flows.of(MACHINE), many(3), "the first that is heard of");
+            flows.settle(&There::new(), now);
+            flows.settle(&There::from([(MACHINE, ("mch_b", is_copy))]), now);
+            assert_eq!(flows.of(MACHINE), left);
+        }
     }
 
     #[test]

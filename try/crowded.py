@@ -30,7 +30,7 @@ def main() -> int:
     wait_until(lambda: len(outside.of("own")) >= MANY, 60)
     say(f"{len(outside.of('own'))} of {MANY} connections are open")
     ports = {vx("port", "allocate", "ports", "tcp", "--to", f"{lost}:eth0:{8000 + n}")["id"]: 8000 + n for n in range(PORTS)}
-    waiting = start("waiting", KEPT, "python3", "-c", (HERE / "inside.py").read_text(), "waiting", FAR)
+    start("waiting", KEPT, "python3", "-c", (HERE / "inside.py").read_text(), "waiting", FAR, node="worker-1")
     owners = vx("machine", "capture", lost, "--name", "the owners own")["id"]
     wait_until(lambda: any(p["id"] == owners and p["ready"] for p in points()), 30)
     time.sleep(5)
@@ -39,7 +39,6 @@ def main() -> int:
     before = outside.phase("before", begin, "own", wanted=MANY)["own"]
 
     begin = time.monotonic()
-    vx("machine", "move", waiting, "--to", "worker-1", "--wait")
     cut_power("worker-0")
     say("worker-0 loses power; the machine that waits for the address runs on worker-1")
     wait_until_dead("worker-0")

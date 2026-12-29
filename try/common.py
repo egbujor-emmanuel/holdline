@@ -220,11 +220,11 @@ def the_network() -> str:
     return next(n["id"] for n in vx("network", "list")["networks"] if n["name"] == "web")
 
 
-def start(name: str, labels: dict[str, str], *command: str, options: Iterable[str] = ()) -> str:
-    """Starts a machine on worker-0 and gives its id."""
+def start(name: str, labels: dict[str, str], *command: str, options: Iterable[str] = (), node: str = "worker-0") -> str:
+    """Starts a machine on a worker and gives its id."""
     disk = vx("disk", "copy", the_disk(), "--name", f"trial-{name}")["id"]
     marked = [word for key, value in labels.items() for word in ("--label", f"{key}={value}")]
-    size = ["--cpus", "1", "--memory", "512M", "--on", "worker-0", "--net", f"eth0={the_network()}"]
+    size = ["--cpus", "1", "--memory", "512M", "--on", node, "--net", f"eth0={the_network()}"]
     return vx("machine", "create", disk, "--name", name, *size, *marked, *options, "--", *command)["id"]
 
 

@@ -15,7 +15,7 @@ use virtax::Client;
 
 use crate::beats::{self, Clock, Lives, Unheard};
 use crate::config::{BEAT, Config};
-use crate::flows::{self, Flows, Here, Looked, Telling};
+use crate::flows::{self, Flows, Here, Looked, Telling, Word};
 use crate::follow::{self, Following, Watch};
 use crate::links::Links;
 use crate::node::Node;
@@ -111,7 +111,10 @@ pub async fn run(config: &Config) -> anyhow::Result<()> {
         if node.waits_for_word() {
             bell.notify_one();
         }
-        mouth.say(&view, node.stands(looked.borrow().as_ref()));
+        let stands = node.stands(looked.borrow().as_ref());
+        for word in mouth.say(&view, stands) {
+            ear.known.hear(&config.name, word);
+        }
         let now = watched(config, &view, &ear.lives);
         lead.send_if_modified(|before| {
             let changed = *before != now;
@@ -199,12 +202,15 @@ impl<'c> Mouth<'c> {
     }
 
     /// Says that this node lives, and what is due about the machines here.
-    fn say(&mut self, view: &View, stands: Vec<(Ipv4Addr, Here)>) {
+    /// Answers the latter, for the agent after this one to know as well.
+    fn say(&mut self, view: &View, stands: Vec<(Ipv4Addr, Here)>) -> Vec<Word> {
         self.send(view, &[]);
         let round = self.clock.next(SystemTime::now());
-        for word in self.telling.due(stands, round, Instant::now()) {
-            self.send(view, &word);
+        let due = self.telling.due(stands, round, Instant::now());
+        for word in &due {
+            self.send(view, word);
         }
+        due.iter().filter_map(|word| flows::read(word)).collect()
     }
 
     fn send(&mut self, view: &View, word: &[u8]) {
