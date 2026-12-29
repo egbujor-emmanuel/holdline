@@ -9,6 +9,8 @@ ssh_authorized_keys: ["$(cat key.pub)"]
 package_update: true
 packages: [linux-generic-hwe-24.04, dkms, nftables, curl, ca-certificates, kmod, e2fsprogs, nvme-cli, tcpdump, jq, python3]
 runcmd:
+  # Ubuntu upgrades itself now and then, and restarts services for it: not in the middle of a trial.
+  - [systemctl, mask, apt-daily.timer, apt-daily-upgrade.timer, unattended-upgrades.service, fwupd-refresh.timer, man-db.timer, motd-news.timer]
   - [sh, -c, "uname -r; ls /boot/vmlinuz-*; cloud-init clean --logs --machine-id; rm -f /etc/netplan/50-cloud-init.yaml; echo BASE-READY > /dev/ttyS0; poweroff"]
 E2
 printf 'instance-id: base\nlocal-hostname: base\n' > base-meta

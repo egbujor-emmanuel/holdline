@@ -4,7 +4,7 @@ Your payment provider lets in one address, and your worker has held a connection
 
 Holdline gives a [virtax](https://github.com/boxd-sh/virtax) machine an outside address of its own. Everything it sends leaves under that address, whichever server it runs on. The connections it has opened stay open when it is moved, when the server it came from dies, and when the node that carries the address dies. With one more label they stay open when its own server dies.
 
-It runs beside virtax 0.1.25 as released. virtax is not patched, and nothing is installed in your machines.
+It runs beside virtax 0.1.26 as released. virtax is not patched, and nothing is installed in your machines.
 
 ## Try it
 

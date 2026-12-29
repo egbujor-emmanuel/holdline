@@ -3,6 +3,8 @@
 set -euo pipefail
 mkdir -p /var/lib/rig/cluster; cd /var/lib/rig/cluster
 cat > cluster.toml <<C
+[release]
+version = "$VIRTAX"
 [cluster]
 name_servers = ["1.1.1.1", "8.8.8.8"]
 dead_after = ${DEAD_AFTER:-10}

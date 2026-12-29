@@ -48,6 +48,7 @@ Two of a machine must never speak at once. The rules for that:
 
 - The leading agent acts when virtax calls the worker dead **and** its beats have stopped. If they go on, it waits 15 s for the cluster to change its mind.
 - The lost machine is removed from the cluster **before** the point is chosen. From then on no new point of it can become safe, so nothing more can be let go there, even if its server lives on behind a broken cable.
+- A private address may go to another machine within a moment. So a held tap is named, and let go, only by what the cluster has answered since the tap was there. The agent hears of a new tap from the kernel and asks the cluster at once, so a machine that was moved does not wait for its turn.
 - A held tap stays held for as long as it exists. A server that comes back finds that its machine is no longer its to keep, and what the old machine says is never let go.
 - A server may come back before the machine is removed. The takeover is then called off, and the plan with it.
 - A takeover may be cut short too. All that the copy needs is written on the point before the machine is removed, and any agent that finds such a point finishes the work. Each step can be done twice without harm.

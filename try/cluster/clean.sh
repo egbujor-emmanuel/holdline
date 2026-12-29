@@ -3,8 +3,10 @@
 set -uo pipefail
 . /var/lib/rig/vx.env; here=$(dirname "$0")
 bash "$here/nodes.sh" up > /dev/null || exit 1
-for _ in $(seq 60); do vx node list | grep -q dead || break; sleep 1; done
-if vx node list | grep dead; then echo "a node is not back"; exit 1; fi
+# A worker that was dead is alive a while before it takes machines again.
+back() { vx --json node list | jq -e '[.members[] | select(.kind == "worker") | .health == "alive" and .membership == "serving" and .held == null and .placement != "excluded"] | all' > /dev/null; }
+for _ in $(seq 60); do back && break; sleep 1; done
+back || { vx node list; echo "a node is not back"; exit 1; }
 of() { vx --json "$1" list | jq -r ".${1}s[] | select(.name != \"python\") | .id"; }
 # Each order may come too early for the cluster: it is given again until nothing is left.
 none_left() { # machine|port|point|disk, and the words that take one away
