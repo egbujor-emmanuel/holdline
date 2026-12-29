@@ -29,6 +29,8 @@ const AGAIN: Duration = Duration::from_millis(200);
 /// How long a machine that sends nothing is left alone between points. No one
 /// outside has seen what it did since the last one, so a copy may do it again.
 const REST: Duration = Duration::from_secs(2);
+/// How long a point asked for before may take to be safe.
+const SETTLES: Duration = Duration::from_secs(5);
 /// How often it is looked whether something waits.
 const LOOK: Duration = Duration::from_millis(2);
 
@@ -178,21 +180,45 @@ async fn point_of(client: &Client, kept: &Kept) -> anyhow::Result<PointId> {
 
 /// Removes the points taken of a machine on this worker, but for one that a
 /// takeover has begun from.
+///
+/// One that is still being taken is left to settle first: virtax takes no other
+/// point of the machine for 30 seconds when one is removed under its hands. It
+/// may also be one that is never taken, and that goes after [`SETTLES`].
 pub async fn forget_points(client: &Client, kept: &Kept) -> anyhow::Result<()> {
+    let begun = Instant::now();
+    loop {
+        let (open, settled): (Vec<Point>, Vec<Point>) = points_of(client, kept)
+            .await?
+            .into_iter()
+            .partition(|point| point.state == PointState::Keeping);
+        let waits = !open.is_empty() && begun.elapsed() < SETTLES;
+        let gone = settled
+            .into_iter()
+            .chain(open.into_iter().filter(|_| !waits));
+        for point in gone {
+            client.point(point.id).remove().await?;
+        }
+        if !waits {
+            return Ok(());
+        }
+        tokio::time::sleep(AGAIN).await;
+    }
+}
+
+async fn points_of(client: &Client, kept: &Kept) -> anyhow::Result<Vec<Point>> {
+    let private = kept.private.to_string();
     let points = client
         .points()
         .list()
         .await
         .context("the points are not listed")?;
-    let private = kept.private.to_string();
-    for point in points {
-        let labelled = |label: &str| point.labels.get(label).map(String::as_str);
-        if labelled(OF) == Some(&private)
-            && labelled(ON) == Some(&kept.on)
-            && labelled(TAKING).is_none()
-        {
-            client.point(point.id).remove().await?;
-        }
-    }
-    Ok(())
+    Ok(points
+        .into_iter()
+        .filter(|point| {
+            let labelled = |label: &str| point.labels.get(label).map(String::as_str);
+            labelled(OF) == Some(&private)
+                && labelled(ON) == Some(&kept.on)
+                && labelled(TAKING).is_none()
+        })
+        .collect())
 }

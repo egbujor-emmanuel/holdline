@@ -71,7 +71,6 @@ impl<'c> Node<'c> {
             _ => None,
         };
         let programs = Self::programs(config, card.as_ref())?;
-        tracing::info!(node = %config.name, role = ?config.role, "running beside virtax");
         let mut node = Self {
             config,
             client,
@@ -89,6 +88,7 @@ impl<'c> Node<'c> {
         if config.role == Role::Worker {
             node.take_up()?;
         }
+        tracing::info!(node = %config.name, role = ?config.role, "running beside virtax");
         Ok(node)
     }
 
@@ -378,6 +378,8 @@ impl<'c> Node<'c> {
             (held.keeper, self.client.borrow().clone(), lives_on)
         {
             let kept = keeper.kept.clone();
+            // It asks for no other point from here on.
+            drop(keeper);
             tokio::spawn(async move {
                 if let Err(error) = forget_points(&client, &kept).await {
                     tracing::warn!(machine = %kept.machine, "its points stay: {error:#}");

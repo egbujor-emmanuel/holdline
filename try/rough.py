@@ -1,9 +1,10 @@
 """Everything goes wrong for a kept machine, one thing after another.
 
-The agent beside it is killed, it is moved live, the agent is killed there, its server loses power, and the agent that
-carries it on is killed half way through. The first word says when: `planned`, once it has written down what it is about
-to do; `removed`, or nothing, once the lost machine is removed; `queued`, while it makes the queue that the copy's output
-is to wait in. Nothing here helps: this opens connections, breaks things and watches from outside.
+The agent beside it is killed, and the next one finds a queue left of a machine long gone. The machine is moved live,
+the agent is killed there, its server loses power, and the agent that carries it on is killed half way through. The
+first word says when: `planned`, once it has written down what it is about to do; `removed`, or nothing, once the lost
+machine is removed; `queued`, while it makes the queue that the copy's output is to wait in. Nothing here helps: this
+opens connections, breaks things and watches from outside.
 """
 
 import socket
@@ -16,6 +17,7 @@ from common import KEPT, Outside, cut_power, kill_agent, log_of, machines, on, p
 # Watched on the node itself: the queue is made within a few milliseconds.
 KILL_AT_THE_QUEUE = """sudo sh -c 'agent=$(pidof holdline)
 until set -- /sys/class/net/hl*; [ -e "$1" ]; do :; done; kill -9 $agent; pkill -9 -x tc; pkill -9 -x ip'"""
+LEFT = "hl4000000000"  # as the agent names the queue of a tap; none has a number this high
 
 
 def greeted(port: dict) -> str:
@@ -39,8 +41,11 @@ def main() -> int:
 
     time.sleep(4)
     begin = time.monotonic()
+    on("worker-0", f"sudo ip link add {LEFT} type dummy")
     kill_agent("worker-0")
     then("its agent is killed", begin, 7)
+    tidy = not on("worker-0", f"ls -d /sys/class/net/{LEFT} 2>/dev/null").strip()
+    say("the queue left of a machine long gone is", "removed" if tidy else "STILL THERE")
 
     begin = time.monotonic()
     vx("machine", "move", machine, "--to", "worker-1", "--wait")
@@ -69,7 +74,7 @@ def main() -> int:
     say("its public port answers:", there)
     vx("port", "release", port["id"])
     say("the agent on worker-0 says:\n" + log_of("worker-0", 60))
-    return verdict("ONE THING AFTER ANOTHER", all(fine) and there == "own")
+    return verdict("ONE THING AFTER ANOTHER", all(fine) and tidy and there == "own")
 
 
 if __name__ == "__main__":

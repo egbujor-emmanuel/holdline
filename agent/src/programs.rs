@@ -1,11 +1,12 @@
 //! The packet programs: loaded beside virtax's, over the maps virtax pins.
 
+use std::io::ErrorKind;
 use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use anyhow::{Context, bail};
-use aya::maps::{Array, HashMap, Map, MapData, MapInfo, PerCpuArray};
+use aya::maps::{Array, HashMap, Map, MapData, MapError, MapInfo, PerCpuArray};
 use aya::programs::links::{FdLink, LinkOrder, PinnedLink};
 use aya::programs::tc::{SchedClassifier, SchedClassifierLink, TcAttach, TcAttachType};
 use aya::{Ebpf, EbpfLoader, Pod};
@@ -220,15 +221,9 @@ impl Programs {
         }
         let mut joined = self.hash::<u32, u32>(name::JOINED)?;
         for index in [tap, queue.out] {
-            match joined.remove(&index) {
-                Ok(()) | Err(aya::maps::MapError::KeyNotFound) => {}
-                Err(error) => return Err(error.into()),
-            }
+            unless_gone(joined.remove(&index))?;
         }
-        match self.hash::<u32, u64>(name::WAITED)?.remove(&queue.into) {
-            Ok(()) | Err(aya::maps::MapError::KeyNotFound) => Ok(()),
-            Err(error) => Err(error.into()),
-        }
+        unless_gone(self.hash::<u32, u64>(name::WAITED)?.remove(&queue.into))
     }
 
     /// The connections `machine` has opened, as virtax notes them.
@@ -299,10 +294,7 @@ impl Programs {
         for flow in &tied {
             self.hash::<FlowKey, u64>(names::OPENED)?
                 .insert(flow, &monotonic(), 0)?;
-            match self.hash::<FlowKey, Left>(names::LEFT)?.remove(flow) {
-                Ok(()) | Err(aya::maps::MapError::KeyNotFound) => {}
-                Err(error) => return Err(error.into()),
-            }
+            unless_gone(self.hash::<FlowKey, Left>(names::LEFT)?.remove(flow))?;
         }
         Ok(tied.len())
     }
@@ -339,9 +331,20 @@ fn settle<V: Pod + PartialEq>(
         }
     }
     for key in old {
-        map.remove(&key)?;
+        unless_gone(map.remove(&key))?;
     }
     Ok(())
+}
+
+/// An entry to be deleted that is not there is as good as deleted. The library
+/// says so as the kernel does, and not with its own `KeyNotFound`.
+fn unless_gone(deleted: Result<(), MapError>) -> anyhow::Result<()> {
+    match deleted {
+        Err(MapError::SyscallError(error)) if error.io_error.kind() == ErrorKind::NotFound => {
+            Ok(())
+        }
+        deleted => Ok(deleted?),
+    }
 }
 
 /// The kernel's monotonic clock, in nanoseconds, as the programs read it.
@@ -378,5 +381,26 @@ pub fn undo() -> anyhow::Result<()> {
     match std::fs::remove_dir_all(PINS) {
         Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error.into()),
         _ => Ok(()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use aya::sys::SyscallError;
+
+    use super::*;
+
+    fn failed(kind: ErrorKind) -> Result<(), MapError> {
+        Err(MapError::SyscallError(SyscallError {
+            call: "bpf_map_delete_elem",
+            io_error: kind.into(),
+        }))
+    }
+
+    #[test]
+    fn an_entry_that_is_gone_already_is_deleted() {
+        assert!(unless_gone(Ok(())).is_ok());
+        assert!(unless_gone(failed(ErrorKind::NotFound)).is_ok());
+        assert!(unless_gone(failed(ErrorKind::PermissionDenied)).is_err());
     }
 }
