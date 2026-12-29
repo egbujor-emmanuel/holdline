@@ -1,0 +1,60 @@
+# The whole of it on GitHub's own machine: five virtual servers, virtax by its own installer, Holdline on top, and every fault.
+# In a fork: Actions, then "trials", then "Run workflow".
+name: trials
+on:
+  workflow_dispatch:
+    inputs:
+      trial:
+        description: One trial with all it says, or all of them with a line for each
+        type: choice
+        default: server_lost
+        options: [server_lost, all, moved, cut_off, crowded, rough planned, rough stopped, rough removed, rough queued, labels, first_packet, other_traffic, speed, cost]
+permissions:
+  contents: read
+jobs:
+  trials:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+      - name: Room for five servers
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /opt/hostedtoolcache/CodeQL
+          roomiest=$(df --output=avail,target / /mnt | sed 1d | sort -n | tail -1 | awk '{print $2}')
+          [ "$roomiest" = / ] || { sudo mkdir -p /mnt/rig; sudo ln -s /mnt/rig /var/lib/rig; }
+          ls -l /dev/kvm; nproc; free -m; df -h / /mnt
+      - name: Make the cluster and put Holdline on it
+        run: sudo try/run.sh up
+      - name: Break things
+        env:
+          TRIAL: ${{ inputs.trial }}
+        run: |
+          set -o pipefail
+          # shellcheck disable=SC2086 # a trial and its word
+          sudo try/run.sh $TRIAL | tee trial.txt
+      - name: Who has which address
+        if: always()
+        run: sudo try/run.sh status || true
+      - name: Show it
+        if: always()
+        run: '{ echo "\`\`\`"; cut -c1-200 trial.txt; echo "\`\`\`"; } >> "$GITHUB_STEP_SUMMARY"'
+      - name: Everything they said
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: logs
+          path: |
+            trial.txt
+            /var/lib/rig/logs
+          if-no-files-found: ignore
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - run: try/cluster/tools.sh
+      - run: |
+          export PATH=$HOME/.cargo/bin:$PATH
+          cargo fmt --all --check && (cd programs && cargo fmt --check)
+          cargo clippy --release --all-targets --locked -- -D warnings
+          cargo test --release --locked
