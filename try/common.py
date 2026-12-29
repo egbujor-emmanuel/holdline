@@ -240,7 +240,7 @@ class Outside:
     """The far side. It holds its end of each connection open and never opens one itself."""
 
     def __init__(self) -> None:
-        subprocess.Popen(["tcpdump", "-ni", "wan", "-s", "120", "-U", "-w", "/tmp/far.pcap", "tcp port 9000"], stderr=subprocess.DEVNULL)
+        subprocess.Popen(["tcpdump", "-ni", "wan", "-s", "120", "-U", "-w", "/tmp/far.pcap", "tcp port 9000"], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         resource.setrlimit(resource.RLIMIT_NOFILE, (4096, 4096))
         self.flows: list[Flow] = []
         self.sources: dict[str, set[str]] = {}  # of the new connection each machine makes every second
