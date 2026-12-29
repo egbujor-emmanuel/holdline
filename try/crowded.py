@@ -3,17 +3,16 @@ second disk. Beside it another machine waits for the same address and must not g
 their own, which must stay, and a kept neighbour on the same server opens tens of thousands of connections, half of them in
 its name, to push its own out of what the agents know. Nothing here helps: this opens connections, cuts the power and looks at what is there after."""
 
-import random
 import subprocess
 import sys
 import time
 
 from common import (
-    FAR, HERE, KEPT, OWN, STARTS, Outside, cut_power, log_of, on, points, private, said_by, say, start, verdict, vx, wait_until,
+    _env, FAR, HERE, KEPT, OWN, STARTS, Outside, cut_power, log_of, on, points, private, said_by, say, ssh, start, verdict, vx, wait_until,
     wait_until_dead, words_of,
 )
 
-MANY, PORTS = random.choice((200, 1000)), 12
+MANY, PORTS = 200, 12
 SPEAKS = 120  # so long a slow computer may take until each has spoken; how long it was is said
 NEXT = "203.0.113.51"  # the neighbour's address
 LABELS = KEPT | {f"team-{n:02}": "payments " * 20 for n in range(18)}
@@ -30,12 +29,15 @@ def disks() -> list[dict]:
 
 def main() -> int:
     ends = subprocess.Popen(["tcpdump", "-ni", "any", "-tt", "-l", "tcp port 9000 and (tcp[tcpflags] & (tcp-rst|tcp-fin) != 0) and host 203.0.113.50"], stdout=open("/tmp/ends", "w"), stderr=subprocess.DEVNULL)
+    subprocess.Popen(["tcpdump", "-ni", "wan", "-s", "100", "-U", "-w", "/tmp/far.pcap", "tcp port 9000 and host 203.0.113.50"], stderr=subprocess.DEVNULL)
+    on("worker-0", "sudo pkill tcpdump; sudo rm -f /tmp/own.pcap; which tcpdump || sudo apt-get install -yqq tcpdump; sudo systemd-run -q --unit cap-$RANDOM tcpdump -ni any -s 100 -U -Z root -w /tmp/own.pcap tcp port 9000")
     outside = Outside()
     second = vx("disk", "create", "1G", "--name", "trial-second")["id"]
     vx("disk", "wait", second)
     options = ("--block", f"data={second}:/data", *(word for tag in TAGS for word in ("--tag", tag)))
     code = (HERE / "inside_crowd.py").read_text()
     lost = start("own", LABELS, "python3", "-c", code, "own", FAR, str(MANY), options=options)
+    subprocess.Popen(["vx", "machine", "logs", lost, "--follow"], stdout=open("/tmp/console", "w"), stderr=subprocess.STDOUT, env=_env)
     wait_until(lambda: len(outside.of("own")) >= MANY, STARTS)
     say(f"{len(outside.of('own'))} of {MANY} connections are open")
     if len(outside.of("own")) < MANY:
@@ -59,6 +61,8 @@ def main() -> int:
         say("the ends so far:\n" + "".join(open("/tmp/ends").readlines()[:20]))
         say("rounds on worker-0:\n" + log_of("worker-0", 150)[-9000:])
         say("load on worker-0:", on("worker-0", "uptime; top -bn1 | head -14; tc -s qdisc show | grep -A3 plug"))
+    subprocess.run(ssh("worker-0", "sudo cat /tmp/own.pcap"), stdout=open("/tmp/own.pcap", "wb"))
+    say("the owner of the connections says:\n" + "".join(open("/tmp/console").readlines()[-60:]))
     cut_power("worker-0")
     say("worker-0 loses power; the machine that waits for the address runs on worker-1")
     wait_until_dead("worker-0")

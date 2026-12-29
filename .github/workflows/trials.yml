@@ -56,7 +56,7 @@ jobs:
           mkdir -p said; failed=0
           # shellcheck disable=SC2086 # a trial and its word
           which tcpdump || sudo apt-get install -yqq tcpdump
-          for k in 1 2 3 4; do sudo try/run.sh $TRIAL 2>&1 | tee "said/${TRIAL// /-}-$N$k.log"; [ "${PIPESTATUS[0]}" = 0 ] || failed=1; done
+          for k in 1 2 3 4; do sudo try/run.sh $TRIAL 2>&1 | tee "said/${TRIAL// /-}-$N$k.log"; [ "${PIPESTATUS[0]}" = 0 ] || failed=1; if grep -q "why they broke" "said/${TRIAL// /-}-$N$k.log"; then for c in far own; do sudo cp /tmp/$c.pcap said/$k-$c.pcap; done; sudo cp /tmp/console said/$k-console.txt; fi; sudo pkill tcpdump || true; sudo pkill -x vx || true; done; sudo chmod -R a+r said
           { echo "\`\`\`"; grep -hE "PASSED|FAILED|longest silence|own/shared|answer takes|work without" said/*.log | cut -c1-200; echo "\`\`\`"; } >> "$GITHUB_STEP_SUMMARY"
           exit $failed
       - name: Who has which address
