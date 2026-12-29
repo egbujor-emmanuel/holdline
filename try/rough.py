@@ -21,7 +21,7 @@ IN_STEPS = """sudo bash -c 'timeout 90 grep -qm1 "its server is lost" < <(journa
 agent=$(pidof holdline); kill -STOP $agent; echo stopped
 while read -r order; do
   if [ $order = kill ]; then kill -KILL $agent; echo killed; exit; fi
-  kill -CONT $agent; sleep 0.001; kill -STOP $agent; echo stopped
+  kill -CONT $agent; kill -STOP $agent; echo stopped
 done; kill -CONT $agent'"""
 # Watched on the node itself: the queue is made within a few milliseconds.
 KILL_AT_THE_QUEUE = """sudo sh -c 'agent=$(pidof holdline)
