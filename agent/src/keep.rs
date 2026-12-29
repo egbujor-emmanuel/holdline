@@ -30,10 +30,11 @@ const AGAIN: Duration = Duration::from_millis(200);
 const REST: Duration = Duration::from_secs(2);
 /// How long a point asked for before may take to be safe.
 const SETTLES: Duration = Duration::from_secs(5);
-/// A machine that does not come to rest gets this many times as long from one
-/// point to the next as the last one took, but never more than [`LONGEST`].
-const TIMES: u32 = 4;
-const LONGEST: Duration = Duration::from_secs(2);
+/// How long a machine that does not come to rest has from one point to the next.
+/// After a point it has to copy each page again before it can write there, and
+/// that takes up to half a second however quick the point was: with less time it
+/// would do little else.
+const APART: Duration = Duration::from_secs(2);
 /// A machine whose output has waited for a point for this long is silent.
 const SILENT: Duration = Duration::from_secs(1);
 /// How often it is looked whether something waits, and the machine rests.
@@ -168,7 +169,7 @@ async fn keep(client: Client, kept: Kept, tap: u32, queue: Queue, progress: Arc<
         )
         .await;
         let safe = round.elapsed();
-        due = round + (safe * TIMES).min(LONGEST);
+        due = round + APART;
         noted(&progress, |now| now.safe = Some(round));
         until_done(&kept, "what it sent is not let go", async || {
             block_in_place(|| queue.let_go())
