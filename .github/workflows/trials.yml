@@ -27,7 +27,7 @@ jobs:
           all='["server_lost","moved","cut_off","stalled","crowded","rough planned","rough stopped","rough removed","rough queued","rough copied","labels","first_packet","other_traffic","speed","cost"]'
           [ "$TRIAL" = all ] || all=$(jq -cn --arg one "$TRIAL" '[$one]')
           [ "$TRIAL" != look_slow ] || all=$(jq -cn '[range(16)|"look_slow \(.)"]')
-          [ "$TRIAL" != look_apart ] || all=$(jq -cn '[(2000,4000,8000) as $a|range(5)|"crowded \($a) \(.)"]')
+          [ "$TRIAL" != look_apart ] || all=$(jq -cn '[(2000) as $a|range(18)|"crowded \($a) \(.)"]')
           echo "trials=$all" >> "$GITHUB_OUTPUT"
   trials:
     needs: plan

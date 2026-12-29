@@ -251,6 +251,7 @@ class Outside:
         )
         if broken:
             say("why they broke:", dict(Counter(flow.wrong or flow.end for flow in broken).most_common(5)))
+            say("each, its place, how many it had said and how long ago:", [(flows.index(f), len(f.at), round(end - f.at[-1], 1) if f.at else None, f.wrong or f.end) for f in broken][:12])
         return done and not broken
 
     def all_answer(self, machine: str, within: float = 1.0) -> bool:

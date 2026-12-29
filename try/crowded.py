@@ -71,6 +71,8 @@ def main() -> int:
     wait_until_dead("worker-0")
     after = outside.all_say_more("own", 120)
 
+    if any(f.end or f.wrong for f in outside.of("own")):
+        time.sleep(60); outside.all_say_more("own", 5)  # does it spread
     begin, on_the_disk = time.monotonic(), said_by(first_port, 40)
     say(f"asked for what is on its second disk, it says {on_the_disk!r} after {time.monotonic() - begin:.1f} s")
     copy = machine_named("own")
