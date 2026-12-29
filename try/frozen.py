@@ -53,6 +53,7 @@ def look(machine: str, port: dict) -> None:
     say(f"FROZEN on {where}; what the server says:\n" + on(where, LOOK))
     inside = subprocess.run(["timeout", "15", "vx", "machine", "exec", machine, "--", "cat", "/proc/uptime", "/proc/interrupts"], env=_env, capture_output=True, text=True)
     say("a program in it says:", inside.returncode, inside.stdout, inside.stderr)
+    say("its points:", [(p["id"], p.get("ready"), p.get("failed"), p["labels"]) for p in vx("point", "list")["points"]])
     say("its console:\n" + subprocess.run(["timeout", "15", "vx", "machine", "logs", machine, "--tail", "40"], env=_env, capture_output=True, text=True).stdout)
     for node in ("worker-0", "worker-1"):
         say(f"virtax on {node}:\n" + on(node, "sudo journalctl -u virtax-worker -o short-precise --no-pager --since -90s | cut -c1-420 | tail -120"))
