@@ -74,6 +74,8 @@ def main() -> int:
     }
     for what, good in checks.items():
         say("ok " if good else "BAD", what)
+    if not after:
+        say(f"the copy is {copy['phase']}, and says:\n{words_of(copy['id'])}")
     say("the agent on worker-1 says:\n" + log_of("worker-1", 90))
     return verdict("CROWDED", all(checks.values()))
 
