@@ -1,7 +1,7 @@
 #!/bin/bash
 # The trials, on one Linux machine: a virtax cluster of five virtual machines, Holdline on it, and every fault for real.
 #
-#   sudo try/run.sh up             make the cluster, build Holdline and install it (once; about 20 minutes)
+#   sudo try/run.sh up             make the cluster, build Holdline and install it (once; about six minutes)
 #   sudo try/run.sh all [TIMES]    every trial, each from a clean cluster, a line for each
 #   sudo try/run.sh TRIAL [WORD]   one of them, with all it says: moved, server_lost, cut_off, rough, labels, other_traffic, speed, cost
 #   sudo try/run.sh status         who has which address, as worker-0 sees it
@@ -30,7 +30,7 @@ all() {
       log="$logs/$n-${words// /-}.log"
       # shellcheck disable=SC2086 # a trial and its word
       trial $words > "$log" 2>&1 || failed=1
-      result=$(grep -E "PASSED|FAILED" "$log" | tail -1); echo "$n  ${result:-$words FAILED, it did not end}   ($log)"
+      result=$(grep -E "PASSED|FAILED" "$log" | tail -1 || true); echo "$n  ${result:-$words FAILED, it did not end: $(tail -1 "$log")}   ($log)"
     done
   done
   bash "$here/cluster/clean.sh"; return $failed

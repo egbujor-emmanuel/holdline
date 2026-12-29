@@ -5,7 +5,7 @@
 set -euo pipefail
 cd /var/lib/rig
 names=(ctl-0 worker-0 worker-1 ingress-0 ingress-1)
-ends=(10 20 21 30 31); mem=(1536M 5120M 5120M 1024M 1024M); cpus=(2 2 2 1 1)
+ends=(10 20 21 30 31); mem=(1536M 5120M 5120M 1536M 1536M); cpus=(2 2 2 1 1)
 down() { for n in "${names[@]}"; do systemctl stop "rig-$n" 2>/dev/null || true; systemctl reset-failed "rig-$n" 2>/dev/null || true; done; }
 bridge() { ip link show "$1" >/dev/null 2>&1 || ip link add "$1" type bridge; ip link set "$1" mtu 1600 up; }
 tap() { ip link show "$1" >/dev/null 2>&1 || ip tuntap add "$1" mode tap; ip link set "$1" mtu 1600 master "$2" up; }
