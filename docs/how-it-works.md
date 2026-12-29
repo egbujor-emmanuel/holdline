@@ -74,6 +74,7 @@ Before the machine is removed, its name, labels, tags, public ports and host nam
 ## What it asks of your cluster
 
 - **Time.** virtax calls a worker dead `dead_after` after its last report, 30 s unless the cluster says otherwise, and workers report every 10 s. That wait is most of the silence when a server dies. Clocks more than 30 s apart are reported in the log: a beat from too long ago is not believed.
+- **Live moves of a kept machine.** virtax takes no points of a machine while it moves it. So what the machine sends waits until it has arrived: mostly 2 to 5 s in the trials' cluster, and as long as the move takes. A machine with only an address of its own is not held, and moves as it does without Holdline.
 - **Memory.** Each point is one more layer of the copy's memory. virtax counts a layer as at least 64 MiB and merges them past 32, so leave the machine's memory and 2 GiB more free on the server that is to take it over. What an ingress node keeps for machines that are away is 64 MiB at most, all of them together.
 - **One loss at a time.** A copy is safe again once its own first point is, a moment after it starts. Until then there is no newer point than the one it started from.
 - **One net device.** The address is that of the machine's first net device. A machine with more than one, or with all 64 labels in use, can have an address but cannot be kept. If it asks to be, it is refused, and `holdline status` says why.
