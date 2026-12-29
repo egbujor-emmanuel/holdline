@@ -49,7 +49,13 @@ Two of a machine must never speak at once. The rules for that:
 - The leading agent acts when virtax calls the worker dead **and** its beats have stopped. If they go on, it waits 15 s for the cluster to change its mind.
 - The lost machine is removed from the cluster **before** the point is chosen. From then on no new point of it can become safe, so nothing more can be let go there, even if its server lives on behind a broken cable.
 - A held tap stays held for as long as it exists. A server that comes back finds that its machine is no longer its to keep, and what the old machine says is never let go.
+- A server may come back before the machine is removed. The takeover is then called off, and the plan with it.
 - A takeover may be cut short too. All that the copy needs is written on the point before the machine is removed, and any agent that finds such a point finishes the work. Each step can be done twice without harm.
+
+While the server is silent, the other end of each connection asks again and again, and waits twice as long each time: after half a minute it may not ask again for another half. Two things keep the machine from sitting there unheard once it is back:
+
+- The ingress node that carries the address answers what it cannot deliver as a router does, with "host unreachable". TCP then does not double its wait (RFC 6069). The kernel writes these messages and limits how many.
+- Once the copy's first point is safe, the agent gives it one pair of empty segments per connection, outside any window, as if from the far end. TCP answers such a segment with where it stands (RFC 9293, 3.10.7.4). The answer is the machine's own, and the far end goes on when it hears it.
 
 The connections themselves live in the machine's memory. virtax's record of them lives on the worker, so the agents pass that record on in their beats, keep it on disk, and give it to the worker the copy starts on.
 
@@ -64,8 +70,8 @@ The connections themselves live in the machine's memory. virtax's record of them
 |---|---|
 | [`programs/src`](../programs/src) | the packet programs: `worker.rs` (leave, enter), `door.rs` (cross, door), `hold.rs` (hold, let go), `packet.rs` (one address for another, with every checksum) |
 | [`maps/src`](../maps/src) | what the programs and the agent share |
-| [`agent/src/run.rs`](../agent/src/run.rs) | the agent's rounds: from what the cluster and the beats say to what the maps say |
+| [`agent/src/run.rs`](../agent/src/run.rs), [`follow.rs`](../agent/src/follow.rs), [`node.rs`](../agent/src/node.rs) | the agent's rounds, what it hears from the cluster, and what it does on its own node |
 | [`agent/src/view.rs`](../agent/src/view.rs) | who has which address, and what a worker does with a kept machine's tap (`stand`) |
 | [`agent/src/keep.rs`](../agent/src/keep.rs), [`queue.rs`](../agent/src/queue.rs) | points, over and over, and the queue |
-| [`agent/src/takeover.rs`](../agent/src/takeover.rs) | carrying a machine on, in steps that anyone can finish |
+| [`agent/src/takeover.rs`](../agent/src/takeover.rs), [`wake.rs`](../agent/src/wake.rs) | carrying a machine on, in steps that anyone can finish, and stirring its connections |
 | [`agent/src/beats.rs`](../agent/src/beats.rs), [`flows.rs`](../agent/src/flows.rs) | who lives, who carries what, and which connections are open |

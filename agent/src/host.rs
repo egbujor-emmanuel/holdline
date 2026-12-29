@@ -1,6 +1,7 @@
 //! What the host itself is told: on a worker, that what comes from a machine
 //! with an address of its own goes to `holdline0`, where `leave` waits, and not to
-//! the outside card under the worker's address.
+//! the outside card under the worker's address; on an ingress node, that what is
+//! marked cannot be reached.
 
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
@@ -13,6 +14,7 @@ pub const DEVICE: &str = "holdline0";
 /// The routing table, the rule's place and the mark: all this project's own.
 const TABLE: &str = "28535";
 const PLACE: &str = "1535";
+/// [`holdline_maps::MARK`], as the tools write it.
 const MARK: &str = "0x686c";
 
 fn ip(words: &[&str]) -> anyhow::Result<String> {
@@ -34,6 +36,17 @@ pub fn way_out(mtu: u16) -> anyhow::Result<()> {
     }
     ip(&["link", "set", DEVICE, "mtu", &mtu, "arp", "off", "up"])?;
     ip(&["route", "replace", "default", "dev", DEVICE, "table", TABLE])?;
+    rule()
+}
+
+/// On an ingress node: what is marked cannot be brought to its machine, and the
+/// kernel says so to who sent it.
+pub fn no_way_in() -> anyhow::Result<()> {
+    ip(&["route", "replace", "unreachable", "default", "table", TABLE])?;
+    rule()
+}
+
+fn rule() -> anyhow::Result<()> {
     if !ip(&["rule", "show"])?.contains(MARK) {
         ip(&[
             "rule", "add", "fwmark", MARK, "lookup", TABLE, "priority", PLACE,
@@ -91,6 +104,10 @@ pub fn undo() -> anyhow::Result<()> {
     if ip(&["link", "show", DEVICE]).is_ok() {
         ip(&["link", "del", DEVICE])?;
     }
+    // The kernel knows no such table once nothing is in it.
+    if ip(&["route", "show", "table", TABLE]).is_ok_and(|routes| !routes.is_empty()) {
+        ip(&["route", "flush", "table", TABLE])?;
+    }
     Ok(())
 }
 
@@ -108,6 +125,11 @@ mod tests {
         assert!(
             text.contains("ip saddr @machines ip daddr != @beside meta mark set 0x686c notrack")
         );
+    }
+
+    #[test]
+    fn the_tools_and_the_programs_mean_the_same_mark() {
+        assert_eq!(MARK, format!("{:#x}", holdline_maps::MARK));
     }
 
     #[test]

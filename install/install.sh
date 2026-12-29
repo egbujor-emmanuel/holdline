@@ -38,14 +38,20 @@ if [ "$mode" = up ]; then
   [ -n "$secret" ] || secret=$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')
 fi
 
+put() { # address mode path: writes a file there whole or not at all, from what comes in
+  "${ssh[@]}" "$1" "sudo install -D -m $2 /dev/stdin $3.new && sudo mv $3.new $3"
+}
 up() { # name address kind
-  "${ssh[@]}" "$2" 'sudo install -m 755 /dev/stdin /usr/local/bin/holdline.new && sudo mv /usr/local/bin/holdline.new /usr/local/bin/holdline && sudo install -d -m 700 /etc/holdline' < "$binary"
-  "${ssh[@]}" "$2" 'sudo install -m 600 /dev/stdin /etc/holdline/shared.key' <<< "$secret"
-  "${ssh[@]}" "$2" 'sudo install -m 600 /dev/stdin /etc/holdline/api.key' < "$key"
+  "${ssh[@]}" -n "$2" 'sudo install -d -m 700 /etc/holdline'
+  put "$2" 755 /usr/local/bin/holdline < "$binary"
+  put "$2" 600 /etc/holdline/shared.key <<< "$secret"
+  put "$2" 600 /etc/holdline/api.key < "$key"
   { echo "name = \"$1\""; echo "role = \"$3\""; echo "at = \"$2\""; [ "$3" = worker ] || echo "card = \"$card\""
     echo "api = \"$api\""; echo 'api_key = "/etc/holdline/api.key"'; echo 'shared_key = "/etc/holdline/shared.key"'; echo "addresses = [\"$addresses\"]"
-  } | "${ssh[@]}" "$2" 'sudo install -m 600 /dev/stdin /etc/holdline/holdline.toml'
-  "${ssh[@]}" "$2" 'sudo install -m 644 /dev/stdin /etc/systemd/system/holdline.service && sudo systemctl daemon-reload && sudo systemctl enable -q holdline && sudo systemctl restart holdline' < "$here/install/holdline.service"
+  } | put "$2" 600 /etc/holdline/holdline.toml
+  put "$2" 644 /etc/systemd/system/holdline.service < "$here/install/holdline.service"
+  # A node that loses power a moment later must find all of it on its disk.
+  "${ssh[@]}" -n "$2" 'sudo systemctl daemon-reload && sudo systemctl enable -q holdline && sudo sync && sudo systemctl restart holdline'
   "${ssh[@]}" -n "$2" 'for i in $(seq 50); do sudo test -e /run/holdline/state.json && sudo find /run/holdline/state.json -newermt "-2 seconds" | grep -q . && exit 0; sleep 0.2; done; sudo journalctl -u holdline -n 5 --no-pager -o cat; exit 1' && echo "$1: up"
 }
 down() {

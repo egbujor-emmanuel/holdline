@@ -1,7 +1,9 @@
+use aya_ebpf::EbpfContext;
 use aya_ebpf::bindings::tcx_action_base::TCX_NEXT;
-use aya_ebpf::helpers::{bpf_redirect, bpf_redirect_neigh};
+use aya_ebpf::bindings::{__sk_buff, BPF_F_INGRESS};
+use aya_ebpf::helpers::{bpf_clone_redirect, bpf_redirect, bpf_redirect_neigh};
 use aya_ebpf::programs::TcContext;
-use holdline_maps::{Address, count, kind};
+use holdline_maps::{Address, MARK, count, kind};
 use virtax_network_maps::{hardware, host, place};
 
 use crate::packet::{ETHERNET, End, Packet};
@@ -9,6 +11,7 @@ use crate::route::{self, Route};
 use crate::{dropped, maps, wrap};
 
 const ARP: [u8; 2] = [0x08, 0x06];
+const TCP: u8 = 6;
 
 #[repr(C)]
 #[derive(Clone, Copy)]
@@ -70,6 +73,11 @@ pub fn cross(ctx: &TcContext) -> i32 {
 
 /// What comes from the outside for an address of a machine's own.
 pub fn door(ctx: &TcContext) -> i32 {
+    // SAFETY: the context is the program's own skb, whose mark a classifier may read.
+    if unsafe { (*ctx.as_ptr().cast::<__sk_buff>()).mark } == MARK {
+        // The copy that `tell` has made: it is the host's.
+        return TCX_NEXT;
+    }
     if ctx.load::<[u8; 2]>(12).is_ok_and(|kind| kind == ARP) {
         return asked_where(ctx);
     }
@@ -88,6 +96,9 @@ pub fn door(ctx: &TcContext) -> i32 {
     if packet.opens(ctx) {
         return dropped(count::NOT_ASKED_FOR);
     }
+    if held.silent != 0 && packet.ip.protocol == TCP {
+        tell(ctx);
+    }
     let Some(net) = maps::net(held.machine).filter(|net| net.kind == place::THERE) else {
         return dropped(count::NOWHERE);
     };
@@ -104,6 +115,23 @@ pub fn door(ctx: &TcContext) -> i32 {
     }
     maps::counted(count::ARRIVED);
     wrap::send(ctx, config, net.place.to_ne_bytes(), kind::IN)
+}
+
+/// Has the host say to the sender that the machine cannot be reached, which its
+/// routing does for a marked packet, as often as the host's own limit lets it.
+/// TCP then asks again after as long as the last time and not twice as long
+/// (RFC 6069), so it does so soon after the machine is back. The packet itself
+/// goes on: the server may have lost no more than its agent.
+fn tell(ctx: &TcContext) {
+    let Some(node) = maps::node() else { return };
+    let skb = ctx.as_ptr().cast::<__sk_buff>();
+    ctx.set_mark(MARK);
+    // SAFETY: the context is the program's own skb. No pointer into the packet is held across the call.
+    let copied = unsafe { bpf_clone_redirect(skb, node.card, u64::from(BPF_F_INGRESS)) };
+    ctx.set_mark(0);
+    if copied == 0 {
+        maps::counted(count::TOLD);
+    }
 }
 
 /// Answers who has an address this node carries, while it may: the lease in

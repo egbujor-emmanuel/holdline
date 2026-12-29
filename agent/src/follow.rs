@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use anyhow::Context;
-use tokio::sync::watch;
+use tokio::sync::{Notify, watch};
 use virtax::Client;
 
 use crate::run::{ASK, write_json};
@@ -14,6 +14,8 @@ use crate::view::{Block, Refused, Told, View, given};
 use crate::{cluster, takeover};
 
 const WITHIN: Duration = Duration::from_secs(5);
+/// How long after an answer it is asked again at the earliest.
+const SOON: Duration = Duration::from_millis(50);
 /// How long a takeover that failed waits before it is tried again.
 const AGAIN: Duration = Duration::from_secs(5);
 /// How long a worker that the cluster has given up, but whose beats are still
@@ -96,6 +98,8 @@ pub struct Following {
     me: String,
     pool: Vec<Block>,
     leads: watch::Receiver<Watch>,
+    /// Rung when the cluster is to be asked before the next second is over.
+    bell: Arc<Notify>,
     under_way: Arc<Mutex<BTreeSet<String>>>,
     given_up: GivenUp,
 }
@@ -106,12 +110,14 @@ impl Following {
         me: String,
         pool: Vec<Block>,
         leads: watch::Receiver<Watch>,
+        bell: Arc<Notify>,
     ) -> Self {
         Self {
             client,
             me,
             pool,
             leads,
+            bell,
             under_way: Arc::default(),
             given_up: GivenUp::default(),
         }
@@ -160,7 +166,8 @@ impl Following {
                     }
                 }
             }
-            tokio::time::sleep(ASK).await;
+            tokio::time::sleep(SOON).await;
+            let _ = tokio::time::timeout(ASK - SOON, self.bell.notified()).await;
         }
     }
 

@@ -7,13 +7,15 @@ use std::time::{Duration, Instant, SystemTime};
 
 use anyhow::Context;
 use tokio::net::UdpSocket;
-use tokio::sync::watch;
+use tokio::sync::{Notify, watch};
+use tokio::time::Interval;
 use virtax::Client;
 
 use crate::beats::{self, Lives};
 use crate::config::{BEAT, Config};
 use crate::flows::{self, Flows};
 use crate::follow::{self, Following, Watch};
+use crate::links::Links;
 use crate::node::Node;
 use crate::state;
 use crate::view::{Role, Told, View};
@@ -39,10 +41,16 @@ pub async fn run(config: &Config) -> anyhow::Result<()> {
     let (tell, mut told) = watch::channel(follow::kept());
     let (refuse, refused) = watch::channel(Vec::new());
     let (lead, leads) = watch::channel(Watch::default());
-    tokio::spawn(
-        Following::of(client, config.name.clone(), config.addresses.clone(), leads)
-            .follow(tell, refuse),
+    let bell = Arc::new(Notify::new());
+    let following = Following::of(
+        client,
+        config.name.clone(),
+        config.addresses.clone(),
+        leads,
+        Arc::clone(&bell),
     );
+    tokio::spawn(following.follow(tell, refuse));
+    let links = Links::listen()?;
     let mut known = Flows::restored(&std::fs::read(KNOWN).unwrap_or_default(), Instant::now());
     let mut saved = known.saved();
     let mut save = tokio::time::interval(ASK);
@@ -75,9 +83,17 @@ pub async fn run(config: &Config) -> anyhow::Result<()> {
                     saved = now;
                 }
             }
-            _ = round.tick() => {
+            // A new device may be the tap of a machine not heard of yet.
+            news = links.changed() => {
+                news?;
+                bell.notify_one();
+            }
+            () = turn(&mut round, &mut told) => {
                 let Told { view, asked } = told.borrow_and_update().clone();
                 node.settle(&view, asked, &lives, &mut known)?;
+                if node.waits_for_word() {
+                    bell.notify_one();
+                }
                 let opened = node.opened()?;
                 let mut parts = opened.chunks(flows::MOST).map(flows::written);
                 let first = parts.next().unwrap_or_default();
@@ -95,6 +111,14 @@ pub async fn run(config: &Config) -> anyhow::Result<()> {
                 });
             }
         }
+    }
+}
+
+/// Returns when a round is due, or before that once the cluster has answered.
+async fn turn(round: &mut Interval, told: &mut watch::Receiver<Told>) {
+    tokio::select! {
+        _ = round.tick() => {}
+        Ok(()) = told.changed() => {}
     }
 }
 

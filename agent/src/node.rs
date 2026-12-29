@@ -4,7 +4,7 @@
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 use std::net::Ipv4Addr;
-use std::time::{Instant, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 use anyhow::Context;
 use holdline_maps::{Held, Node as Here, Owned};
@@ -27,6 +27,9 @@ use crate::{host, queue, state, wake};
 /// After taking an address a node says so this many times, a beat apart: one
 /// announcement may be lost.
 const ANNOUNCEMENTS: u8 = 3;
+
+/// A machine that comes is here within this time of its tap.
+const COMES: Duration = Duration::from_secs(30);
 
 /// A tap whose machine's output waits.
 struct Tap {
@@ -119,6 +122,8 @@ impl<'c> Node<'c> {
         }
         if config.role == Role::Worker {
             host::way_out(programs.network()?.mtu)?;
+        } else {
+            host::no_way_in()?;
         }
         programs.attach(config.card.as_deref())?;
         Ok(programs)
@@ -162,7 +167,7 @@ impl<'c> Node<'c> {
         self.carriers = carriers;
         match self.config.role {
             Role::Worker => self.settle_worker(view, asked, &there, known),
-            Role::Ingress => self.settle_ingress(view),
+            Role::Ingress => self.settle_ingress(view, lives),
         }
     }
 
@@ -274,6 +279,18 @@ impl<'c> Node<'c> {
             .filter(|(_, (_, since))| asked.is_some_and(|asked| asked > *since))
             .map(|(private, _)| *private)
             .collect())
+    }
+
+    /// Whether a machine has just come here that is held until the cluster says
+    /// whose it is to keep. One that is still held later is an old copy.
+    pub fn waits_for_word(&self) -> bool {
+        self.taps.iter().any(|(private, held)| {
+            held.keeper.is_none()
+                && self
+                    .seen
+                    .get(private)
+                    .is_some_and(|(_, since)| since.elapsed() < COMES)
+        })
     }
 
     /// Holds what the kept machines here send, and keeps those that run here.
@@ -456,9 +473,10 @@ impl<'c> Node<'c> {
         Ok(opened)
     }
 
-    fn settle_ingress(&mut self, view: &View) -> anyhow::Result<()> {
+    fn settle_ingress(&mut self, view: &View, lives: &Lives) -> anyhow::Result<()> {
         let lease = programs::monotonic()
             + u64::try_from(self.config.gone_after().as_nanos()).unwrap_or(u64::MAX);
+        let now = Instant::now();
         let mut machines = BTreeMap::new();
         let mut addresses = BTreeMap::new();
         let mut carried = BTreeMap::new();
@@ -475,7 +493,11 @@ impl<'c> Node<'c> {
                 *address,
                 Held {
                     machine: given.private.octets(),
-                    _pad: [0; 4],
+                    silent: given
+                        .on
+                        .as_ref()
+                        .is_some_and(|on| !lives.is_heard(on, now))
+                        .into(),
                     until: if mine { lease } else { 0 },
                 },
             );

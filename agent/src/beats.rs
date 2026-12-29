@@ -115,13 +115,21 @@ impl Lives {
         true
     }
 
+    /// Whether a node beats now, however short a time it has been back.
+    pub fn is_heard(&self, name: &str, now: Instant) -> bool {
+        self.lives
+            .get(name)
+            .is_some_and(|life| now.duration_since(life.last) <= self.gone_after)
+    }
+
+    /// Whether a node may be counted on.
     pub fn is_there(&self, name: &str, now: Instant) -> bool {
-        self.lives.get(name).is_some_and(|life| {
-            now.duration_since(life.last) <= self.gone_after
-                && (now.duration_since(life.since) >= self.back_after
+        self.is_heard(name, now)
+            && self.lives.get(name).is_some_and(|life| {
+                now.duration_since(life.since) >= self.back_after
                     // Those heard as this agent starts were there before it.
-                    || life.since.duration_since(self.started) < self.gone_after)
-        })
+                    || life.since.duration_since(self.started) < self.gone_after
+            })
     }
 }
 
@@ -196,6 +204,7 @@ mod tests {
         assert!(lives.is_there("a", start));
         let back = start + Duration::from_secs(10);
         assert!(!lives.is_there("a", back));
+        assert!(!lives.is_heard("a", back));
         for beat in 0..=30u32 {
             let now = back + Duration::from_millis(100) * beat;
             lives.heard(
@@ -206,6 +215,7 @@ mod tests {
                 },
                 now,
             );
+            assert!(lives.is_heard("a", now), "beat {beat}");
             assert_eq!(lives.is_there("a", now), beat == 30, "beat {beat}");
         }
     }
