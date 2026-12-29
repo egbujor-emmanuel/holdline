@@ -10,7 +10,7 @@ import sys
 import threading
 import time
 
-from common import FAR, HERE, KEPT, Outside, _env, log_of, on, said_by, say, start, vx, wait_until
+from common import FAR, HERE, KEPT, Outside, _env, log_of, on, said_by, say, start, vx, wait_until, watch_console
 
 LASTS = 40 * 60
 LOOK = r"""sudo sh -c '
@@ -56,8 +56,9 @@ def look(machine: str, port: dict) -> None:
     for node in ("worker-0", "worker-1"):
         say(f"virtax on {node}:\n" + on(node, "sudo journalctl -u virtax-worker -o short-precise --no-pager --since -90s | cut -c1-420 | tail -120"))
         say(f"the agent on {node}:\n" + log_of(node, 90))
-    time.sleep(30)
-    say("half a minute later its public port answers:", said_by(port, 10))
+    time.sleep(45)
+    say("its kernel says:\n" + "".join(open("/tmp/kernel").readlines()[-150:]))
+    say("a while later later its public port answers:", said_by(port, 10))
     say("and once more:\n" + on(where, LOOK)[:12000])
 
 
@@ -69,6 +70,7 @@ def main() -> int:
     code = code.replace("s.settimeout(None)", "s.settimeout(6)").replace("threading.Thread(target=greet", again, 1)
     code = code.replace("target=tick, args=(n,)", "target=forever, args=(tick, n)").replace("target=load, args=(n,)", "target=forever, args=(load, n)")
     machine = start("own", KEPT if kept else {}, "python3", "-c", code, "own", FAR)
+    watch_console(machine, "/tmp/kernel")
     port = vx("port", "allocate", "ports", "tcp", "--to", f"{machine}:eth0:8000")
     if not wait_until(lambda: said_by(port, 3) == "own", 90):
         say("it never answered")
@@ -84,6 +86,13 @@ def main() -> int:
             time.sleep(5)
             continue
         moves += 1
+        again = [n for n in ("worker-0", "worker-1") if "restarted itself" in on(n, "sudo journalctl -u virtax-worker -o cat --no-pager --since -40s | grep 'restarted itself'")]
+        if again or any("Linux version" in line or "panic" in line or "RIP:" in line for line in open("/tmp/kernel")):
+            ended.set()
+            say(f"its kernel has crashed or booted again after {moves} moves and {count[0]} points")
+            look(machine, port)
+            say(f"FROZEN {sys.argv[1]} FAILED: {moves} moves")
+            return 1
         since = asked = time.monotonic()
         while asked - since < 14:
             begin = time.monotonic()
