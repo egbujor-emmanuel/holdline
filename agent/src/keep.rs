@@ -39,6 +39,8 @@ const LONGEST: Duration = Duration::from_secs(2);
 /// download grows by one step each time an answer is let go.
 const EAGER: Duration = Duration::from_secs(15);
 const EAGER_TIMES: u32 = 2;
+/// A machine whose output has waited for a point for this long is silent.
+const SILENT: Duration = Duration::from_secs(1);
 /// How often it is looked whether something waits, and the machine rests.
 const LOOK: Duration = Duration::from_millis(2);
 
@@ -53,8 +55,30 @@ pub struct Kept {
 /// Keeping goes on until this is dropped.
 pub struct Keeper {
     pub kept: Kept,
-    safe: Arc<Mutex<Option<Instant>>>,
+    progress: Arc<Mutex<Progress>>,
     task: JoinHandle<()>,
+}
+
+/// How far the keeping of a machine is.
+#[derive(Clone, Copy, Debug, Default)]
+struct Progress {
+    /// When the newest safe point was taken, if there is one.
+    safe: Option<Instant>,
+    /// Since when what waits now has waited for a point to be safe.
+    waits: Option<Instant>,
+}
+
+impl Progress {
+    /// Whether the machine is heard outside: a point of it is safe, and none
+    /// has been waited for for long.
+    fn speaks(self, now: Instant) -> bool {
+        let waits = self.waits.map(|since| now.duration_since(since));
+        self.safe.is_some() && waits.is_none_or(|waits| waits < SILENT)
+    }
+}
+
+fn noted(progress: &Mutex<Progress>, change: impl FnOnce(&mut Progress)) {
+    change(&mut progress.lock().unwrap_or_else(PoisonError::into_inner));
 }
 
 impl Drop for Keeper {
@@ -66,24 +90,32 @@ impl Drop for Keeper {
 impl Keeper {
     /// Begins to keep the machine at `tap`, whose output waits in `queue` already.
     pub fn start(client: Client, kept: Kept, tap: u32, queue: Queue) -> Self {
-        let safe = Arc::default();
-        let task = tokio::spawn(keep(client, kept.clone(), tap, queue, Arc::clone(&safe)));
-        Self { kept, safe, task }
+        let progress = Arc::default();
+        let keeping = keep(client, kept.clone(), tap, queue, Arc::clone(&progress));
+        Self {
+            kept,
+            progress,
+            task: tokio::spawn(keeping),
+        }
     }
 
     /// Since when the newest safe point has been taken, when there is one.
     pub fn safe_since(&self) -> Option<Instant> {
-        *self.safe.lock().unwrap_or_else(PoisonError::into_inner)
+        self.progress().safe
+    }
+
+    /// Whether the machine is heard outside now. While virtax takes no points,
+    /// such as during a move, it is not, and what comes for it is to be kept.
+    pub fn speaks(&self) -> bool {
+        self.progress().speaks(Instant::now())
+    }
+
+    fn progress(&self) -> Progress {
+        *self.progress.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 
-async fn keep(
-    client: Client,
-    kept: Kept,
-    tap: u32,
-    queue: Queue,
-    last_safe: Arc<Mutex<Option<Instant>>>,
-) {
+async fn keep(client: Client, kept: Kept, tap: u32, queue: Queue, progress: Arc<Mutex<Progress>>) {
     // Where nothing was held until now, a point from before covers less than
     // what has been sent since, whichever worker it was taken on: no takeover
     // may begin from one. Where an agent before this one has held it all
@@ -120,6 +152,7 @@ async fn keep(
             is_ready(pulse.as_ref(), due).await;
         }
         let round = Instant::now();
+        noted(&progress, |now| now.waits = Some(round));
         covered = waited.last().unwrap_or(covered);
         // A packet is noted just before it is in the queue.
         tokio::time::sleep(LOOK).await;
@@ -139,11 +172,12 @@ async fn keep(
         let safe = round.elapsed();
         let is_eager = Instant::now() < *eager_until.get_or_insert_with(|| Instant::now() + EAGER);
         due = round + (safe * if is_eager { EAGER_TIMES } else { TIMES }).min(LONGEST);
-        *last_safe.lock().unwrap_or_else(PoisonError::into_inner) = Some(round);
+        noted(&progress, |now| now.safe = Some(round));
         until_done(&kept, "what it sent is not let go", async || {
             block_in_place(|| queue.let_go())
         })
         .await;
+        noted(&progress, |now| now.waits = None);
         if let Err(error) = waited.make_room() {
             tracing::debug!("how many wait is counted on: {error:#}");
         }
@@ -326,4 +360,21 @@ async fn points_of(client: &Client, kept: &Kept) -> anyhow::Result<Vec<Point>> {
         .into_iter()
         .filter(|point| point.labels.contains_key(ON) && !point.labels.contains_key(TAKING))
         .collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_machine_speaks_once_a_point_is_safe_and_while_none_is_long_in_coming() {
+        let start = Instant::now();
+        let progress = |safe, waits| Progress { safe, waits };
+        assert!(!progress(None, None).speaks(start));
+        assert!(!progress(None, Some(start)).speaks(start));
+        assert!(progress(Some(start), None).speaks(start + SILENT * 9));
+        let waiting = progress(Some(start), Some(start));
+        assert!(waiting.speaks(start + SILENT / 2));
+        assert!(!waiting.speaks(start + SILENT));
+    }
 }

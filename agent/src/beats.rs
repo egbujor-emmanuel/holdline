@@ -10,6 +10,8 @@ use std::net::Ipv4Addr;
 use std::time::{Duration, Instant, SystemTime};
 
 const TAG: usize = 16;
+/// Three beats.
+const CLOSE: Duration = Duration::from_millis(300);
 const TIME: usize = 8;
 /// How far two nodes' clocks may differ before a beat is taken for a replay.
 const CLOCKS_DIFFER: Duration = Duration::from_secs(30);
@@ -159,6 +161,14 @@ impl Lives {
         self.lives
             .get(name)
             .is_some_and(|life| now.duration_since(life.last) <= self.gone_after)
+    }
+
+    /// Whether a node has beaten within the last few beats. One that has not may
+    /// be well all the same: this is for what does no harm if it is.
+    pub fn is_close(&self, name: &str, now: Instant) -> bool {
+        self.lives
+            .get(name)
+            .is_some_and(|life| now.duration_since(life.last) <= CLOSE.min(self.gone_after))
     }
 
     /// Whether a node may be counted on.

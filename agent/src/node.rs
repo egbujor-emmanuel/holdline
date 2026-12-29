@@ -26,12 +26,11 @@ use crate::{host, keep, queue, state, wake};
 
 /// A machine that comes is here within this time of its tap.
 const COMES: Duration = Duration::from_secs(30);
+/// How often it is looked whether the host's rules are there.
+const CHECKED: Duration = Duration::from_secs(2);
 /// How long a tap at the address of a kept machine that is there no more is
 /// taken for that of its copy, until the cluster says whose it is.
 const LATELY: Duration = Duration::from_secs(120);
-/// A tap that came after the cluster's last word, this long before another, may
-/// be of a new machine at the address of one that is gone.
-const UNNAMED: Duration = Duration::from_secs(2);
 
 /// A tap whose machine's output waits.
 struct Tap {
@@ -41,6 +40,18 @@ struct Tap {
     /// Lets it go, where the machine is this worker's to keep.
     keeper: Option<Keeper>,
     stirring: Stirring,
+}
+
+impl Tap {
+    fn held(tap: u32, queue: Queue) -> Self {
+        Self {
+            whose: None,
+            tap,
+            queue,
+            keeper: None,
+            stirring: Stirring::Asleep,
+        }
+    }
 }
 
 /// How far the connections of a machine that has begun to be kept here are
@@ -59,17 +70,28 @@ pub struct Node<'c> {
     client: watch::Receiver<Option<Client>>,
     /// The taps held here, by their machines' private addresses.
     taps: BTreeMap<Ipv4Addr, Tap>,
+    /// Those that virtax names no more, or whose address another tap has now,
+    /// and that are still there. The machine behind one may run on for as long
+    /// as virtax takes to end it: it is held until its tap is gone.
+    passed: Vec<Tap>,
     /// The taps of the machines that matter here, by their private addresses,
     /// and when each was first seen.
     seen: BTreeMap<Ipv4Addr, (u32, Instant)>,
     /// The private addresses of kept machines, and when each was last one's.
     lately: BTreeMap<Ipv4Addr, Instant>,
+    /// The private addresses of those that something fails for, said once each.
+    failing: BTreeSet<Ipv4Addr>,
     /// The machines that were here a round ago.
     here: BTreeSet<String>,
     programs: Programs,
     raw: Raw,
     /// The machines the host's rules were last written for.
     marked: Option<BTreeSet<Ipv4Addr>>,
+    /// When it was last seen that they are there.
+    checked: Instant,
+    /// When the taps here were first looked for: those seen then were there
+    /// before this agent.
+    began: Option<Instant>,
     carriers: BTreeMap<Ipv4Addr, Option<String>>,
     /// On an ingress node, its part.
     ingress: Option<Ingress>,
@@ -90,12 +112,16 @@ impl<'c> Node<'c> {
             config,
             client,
             taps: BTreeMap::new(),
+            passed: Vec::new(),
             seen: BTreeMap::new(),
             lately: BTreeMap::new(),
+            failing: BTreeSet::new(),
             here: BTreeSet::new(),
             programs,
             raw: Raw::open()?,
             marked: None,
+            checked: Instant::now(),
+            began: None,
             carriers: BTreeMap::new(),
             ingress,
             looked: Instant::now(),
@@ -118,6 +144,8 @@ impl<'c> Node<'c> {
                 queue.remove()?;
             } else if let Some(private) = self.programs.at(tap)? {
                 self.hold(private, tap)?;
+            } else {
+                self.passed.push(Tap::held(tap, Queue::of(tap)?));
             }
         }
         Ok(())
@@ -148,6 +176,9 @@ impl<'c> Node<'c> {
             if self.programs.stale() {
                 tracing::info!("virtax made its maps anew: the programs are loaded over them");
                 self.programs = Self::programs(self.config, self.ingress.as_ref())?;
+                for (private, held) in &self.taps {
+                    self.programs.hold(*private, held.tap, &held.queue)?;
+                }
             }
         }
         // One that hears nobody is itself the one cut off: the others have
@@ -279,6 +310,16 @@ impl<'c> Node<'c> {
             .collect();
         // Still marked, what such a one sends goes nowhere.
         let marked: BTreeSet<Ipv4Addr> = machines.keys().copied().collect();
+        if self.marked.is_some() && now.duration_since(self.checked) >= CHECKED {
+            self.checked = now;
+            if !host::is_in_order() {
+                tracing::warn!(
+                    "the host's rules for Holdline were taken away: they are written anew"
+                );
+                host::way_out(self.programs.network()?.mtu)?;
+                self.marked = None;
+            }
+        }
         machines.retain(|private, _| !self.is_unnamed(*private, asked));
         self.programs.set_machines(&machines)?;
         if self.marked.as_ref() != Some(&marked) {
@@ -318,6 +359,7 @@ impl<'c> Node<'c> {
             }
         }
         self.seen = seen;
+        self.began.get_or_insert(now);
         Ok(self
             .seen
             .iter()
@@ -326,13 +368,15 @@ impl<'c> Node<'c> {
             .collect())
     }
 
-    /// Whether the tap at this address is there and nobody has said for a while
-    /// whose it is: the cluster does not answer, and a machine is new here.
+    /// Whether the tap at this address came after the cluster's last word: it may
+    /// be of a new machine, at the address of one that is gone. The next word is
+    /// asked for at once, and until it comes what the machine sends is dropped.
     fn is_unnamed(&self, private: Ipv4Addr, asked: Option<Instant>) -> bool {
         let since = self.seen.get(&private).map(|(_, since)| *since);
-        since
-            .zip(asked)
-            .is_some_and(|(since, asked)| since > asked && since.elapsed() > UNNAMED)
+        since.is_some_and(|since| match (asked, self.began) {
+            (Some(asked), _) => since >= asked,
+            (None, began) => began.is_some_and(|began| since > began),
+        })
     }
 
     /// Whether a machine has just come here that is held until the cluster says
@@ -357,32 +401,85 @@ impl<'c> Node<'c> {
             .collect();
         for private in all {
             let tap = self.seen.get(&private).map(|(tap, _)| *tap);
-            let word = match view.word(private) {
-                Word::Nobody if self.lately.contains_key(&private) => Word::Nobodys,
-                word => word,
-            };
-            if self
-                .taps
-                .get(&private)
-                .is_some_and(|held| Some(held.tap) != tap)
-            {
-                self.free(private, word)?;
-            }
-            let Some(tap) = tap else { continue };
-            let held = self.taps.get(&private).map(|held| &held.whose);
-            match stand(word, fresh.contains(&private), held, &self.config.name) {
-                Stand::Free => self.free(private, word)?,
-                Stand::Hold => {
-                    let held = self.hold(private, tap)?;
-                    if let Some(keeper) = held.keeper.take() {
-                        tracing::warn!(machine = %keeper.kept.machine, "is not this worker's to keep any more: what it sends here waits");
-                    }
+            // The others are kept all the same, and this one is tried again.
+            match self.settle_tap(view, private, tap, fresh.contains(&private)) {
+                Ok(()) => {
+                    self.failing.remove(&private);
                 }
-                Stand::Keep => self.keep(private, tap, word)?,
+                Err(error) if self.failing.insert(private) => {
+                    tracing::warn!(%private, "is not held or let go as it should be: {error:#}");
+                }
+                Err(_) => {}
+            }
+        }
+        for held in std::mem::take(&mut self.passed) {
+            if host::device(held.tap).is_some() {
+                self.passed.push(held);
+            } else {
+                self.let_loose(&held)?;
             }
         }
         let held = self.taps.keys().copied().collect();
         self.programs.note_only(&held)
+    }
+
+    /// Does what this worker has to about the machine at `private`, whose tap
+    /// here is `tap`.
+    fn settle_tap(
+        &mut self,
+        view: &View,
+        private: Ipv4Addr,
+        tap: Option<u32>,
+        fresh: bool,
+    ) -> anyhow::Result<()> {
+        let word = match view.word(private) {
+            Word::Nobody if self.lately.contains_key(&private) => Word::Nobodys,
+            word => word,
+        };
+        if let Some(held) = self.taps.get(&private).map(|held| held.tap)
+            && Some(held) != tap
+        {
+            match host::device(held) {
+                None => self.free(private, word)?,
+                Some(_) => self.pass(private),
+            }
+        }
+        let Some(tap) = tap else { return Ok(()) };
+        let held = self.taps.get(&private).map(|held| &held.whose);
+        match stand(word, fresh, held, &self.config.name) {
+            Stand::Free => self.free(private, word),
+            Stand::Hold => {
+                let held = self.hold(private, tap)?;
+                if let Some(keeper) = held.keeper.take() {
+                    tracing::warn!(machine = %keeper.kept.machine, "is not this worker's to keep any more: what it sends here waits");
+                }
+                Ok(())
+            }
+            Stand::Keep => self.keep(private, tap, word),
+        }
+    }
+
+    /// Goes on holding a tap that virtax names no more, or not at this address,
+    /// and lets nothing of it go any more.
+    fn pass(&mut self, private: Ipv4Addr) {
+        if let Some(mut held) = self.taps.remove(&private) {
+            held.keeper = None;
+            let machine = held.whose.as_deref().unwrap_or("one not known yet");
+            tracing::info!(
+                machine,
+                "leaves this worker: it is held until its tap is gone"
+            );
+            self.passed.push(held);
+        }
+    }
+
+    /// Takes away what held a tap.
+    fn let_loose(&mut self, held: &Tap) -> anyhow::Result<()> {
+        // An agent that ends before the queue is gone must not leave one that
+        // says that all it sent since was held.
+        held.queue.uncover()?;
+        self.programs.stop_holding(held.tap, &held.queue)?;
+        held.queue.remove()
     }
 
     /// Has what comes out of `tap` wait, if it does not yet.
@@ -392,13 +489,7 @@ impl<'c> Node<'c> {
             Entry::Vacant(free) => {
                 let queue = Queue::of(tap)?;
                 self.programs.hold(private, tap, &queue)?;
-                Ok(free.insert(Tap {
-                    whose: None,
-                    tap,
-                    queue,
-                    keeper: None,
-                    stirring: Stirring::Asleep,
-                }))
+                Ok(free.insert(Tap::held(tap, queue)))
             }
         }
     }
@@ -429,19 +520,14 @@ impl<'c> Node<'c> {
     /// Ends the holding at a tap that is gone, or whose machine is a kept one
     /// no more.
     fn free(&mut self, private: Ipv4Addr, word: Word<'_>) -> anyhow::Result<()> {
-        let Some(held) = self.taps.remove(&private) else {
+        let Some(mut held) = self.taps.remove(&private) else {
             return Ok(());
         };
-        let kept = held.keeper.as_ref().map(|keeper| keeper.kept.clone());
         // It asks for no other point from here on, and leaves the queue alone.
-        drop(held.keeper);
+        let kept = held.keeper.take().map(|keeper| keeper.kept.clone());
         let whose = held.whose.as_deref().unwrap_or("one not known yet");
         tracing::info!(machine = whose, "is kept here no more");
-        // An agent that ends before the queue is gone must not leave one that
-        // says that all it sent since was held.
-        held.queue.uncover()?;
-        self.programs.stop_holding(held.tap, &held.queue)?;
-        held.queue.remove()?;
+        self.let_loose(&held)?;
         // The points of a machine that is gone may be what it is being
         // carried on from.
         let there = match word {
@@ -534,10 +620,7 @@ impl<'c> Node<'c> {
     /// their connections as last `looked` at.
     pub fn stands(&self, looked: Option<&Looked>) -> Vec<(Ipv4Addr, Stands)> {
         let stands = |private: &Ipv4Addr, held: &Tap| {
-            let speaks = held
-                .keeper
-                .as_ref()
-                .is_some_and(|keeper| keeper.safe_since().is_some());
+            let speaks = held.keeper.as_ref().is_some_and(Keeper::speaks);
             match (&held.stirring, looked) {
                 _ if !speaks => Stands::Held,
                 (Stirring::Awake(since), Some(looked)) if looked.at > *since => {

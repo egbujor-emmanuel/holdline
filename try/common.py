@@ -75,10 +75,10 @@ def private(machine: str) -> str:
     return next(net["address"] for net in vx("machine", "get", machine)["shape"]["devices"] if net.get("address"))
 
 
-def said_by(port: dict) -> str:
+def said_by(port: dict, within: float = 8) -> str:
     """What a machine says to who comes in by one of its public ports."""
     try:
-        with socket.create_connection((port["address"], port["port"]), 8) as s:
+        with socket.create_connection((port["address"], port["port"]), within) as s:
             return s.recv(64).decode()
     except OSError as error:
         return repr(error)

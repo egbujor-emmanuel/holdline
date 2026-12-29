@@ -1,11 +1,22 @@
 #!/bin/bash
-# nodes.sh up|down: five virtual machines as the cluster's servers, on two bridges of this host.
+# nodes.sh up|down|gone: five virtual machines as the cluster's servers, on two bridges of this host.
 #   lan 10.77.0.0/24     the network between the servers (this host is .1 and their way out)
 #   wan 203.0.113.0/24   the outside: ingress nodes have a card in it, this host is .1 (gateway) and .200 (far server)
 set -euo pipefail
 cd /var/lib/rig
 names=(ctl-0 worker-0 worker-1 ingress-0 ingress-1)
 ends=(10 20 21 30 31); mem=(1536M 5120M 5120M 1536M 1536M); cpus=(2 2 2 1 1)
+# Everything of the cluster's off this host again, but for its files. Forwarding is left as it is: others may need it.
+gone() {
+  down
+  for i in "${!names[@]}"; do ip link del "l${ends[$i]}" 2>/dev/null || true; ip link del "w${ends[$i]}" 2>/dev/null || true; done
+  for b in lan wan; do
+    ip link del $b 2>/dev/null || true
+    for d in -i -o; do iptables -D DOCKER-USER $d $b -j ACCEPT 2>/dev/null || true; done
+  done
+  nft delete table ip rig 2>/dev/null || true
+  [ ! -f /root/.ssh/config ] || sed -i '\#^Include /var/lib/rig/ssh_config$#d' /root/.ssh/config
+}
 down() { for n in "${names[@]}"; do systemctl stop "rig-$n" 2>/dev/null || true; systemctl reset-failed "rig-$n" 2>/dev/null || true; done; }
 bridge() { ip link show "$1" >/dev/null 2>&1 || ip link add "$1" type bridge; ip link set "$1" mtu 1600 up; }
 tap() { ip link show "$1" >/dev/null 2>&1 || ip tuntap add "$1" mode tap; ip link set "$1" mtu 1600 master "$2" up; }

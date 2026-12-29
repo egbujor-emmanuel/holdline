@@ -3,10 +3,10 @@
 #
 #   sudo try/run.sh up             make the cluster, build Holdline and install it (once; about six minutes)
 #   sudo try/run.sh all [TIMES]    every trial, each from a clean cluster, a line for each
-#   sudo try/run.sh TRIAL [WORD]   one of them, with all it says: moved, server_lost, crowded, cut_off, rough,
+#   sudo try/run.sh TRIAL [WORD]   one of them, with all it says: moved, server_lost, crowded, cut_off, stalled, rough,
 #                                  labels, first_packet, other_traffic, speed, cost
 #   sudo try/run.sh status         who has which address, as worker-0 sees it
-#   sudo try/run.sh down           stop the cluster; its files stay in /var/lib/rig
+#   sudo try/run.sh down           stop the cluster and take down its networks; its files stay in /var/lib/rig
 #
 # VIRTAX=0.1.27 sudo -E try/run.sh up tries another release of virtax than the one these trials were run on.
 # Needs x86-64 Ubuntu 24.04 or later with /dev/kvm (nested will do), 4 cores, 16 GB of memory and 60 GB of disk.
@@ -28,7 +28,7 @@ trial() { # name [word]
 all() {
   local failed=0 log result; mkdir -p "$logs"
   for n in $(seq "${1:-1}"); do
-    for words in moved server_lost cut_off crowded "rough planned" "rough stopped" "rough removed" "rough queued" "rough copied" labels first_packet other_traffic; do
+    for words in moved server_lost cut_off stalled crowded "rough planned" "rough stopped" "rough removed" "rough queued" "rough copied" labels first_packet other_traffic; do
       log="$logs/$n-${words// /-}.log"
       # shellcheck disable=SC2086 # a trial and its word
       trial $words > "$log" 2>&1 || failed=1
@@ -48,7 +48,7 @@ case ${1:-} in
   build) build; holdline up;;
   all) all "${2:-1}";;
   status) ssh -F /var/lib/rig/ssh_config 10.77.0.20 sudo holdline status;;
-  down) holdline down || true; bash "$here/cluster/nodes.sh" down;;
-  moved|server_lost|crowded|cut_off|rough|labels|first_packet|other_traffic|speed|cost) trial "$@";;
+  down) holdline down || true; bash "$here/cluster/nodes.sh" gone;;
+  moved|server_lost|crowded|cut_off|stalled|rough|labels|first_packet|other_traffic|speed|cost) trial "$@";;
   *) usage;;
 esac

@@ -133,6 +133,16 @@ fn nft(rules: &str) -> anyhow::Result<()> {
     given("nft", &["-f", "-"], rules).map(drop)
 }
 
+/// Whether the rule, the route and the marks are all there. Another program that
+/// sets up the host's network may take them away.
+pub fn is_in_order() -> bool {
+    let routes = ip(&["route", "show", "table", TABLE]);
+    let marks = run("nft", &["list", "chain", "ip", "holdline", "from_machines"]);
+    ip(&["rule", "show"]).is_ok_and(|rules| in_place(&rules))
+        && routes.is_ok_and(|routes| routes.contains(DEVICE))
+        && marks.is_ok_and(|marks| marks.contains("notrack"))
+}
+
 /// Takes back all of the above; machines leave under the worker's address
 /// again.
 pub fn undo() -> anyhow::Result<()> {

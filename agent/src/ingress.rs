@@ -5,14 +5,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::net::Ipv4Addr;
 use std::time::{Duration, Instant};
 
-use anyhow::Context;
-use holdline_maps::{Held, Node as Here, Owned, away};
+use holdline_maps::{Held, Node as Here, Owned};
 use virtax_network_maps::FlowKey;
 
 use crate::announce::Card;
 use crate::beats::Lives;
 use crate::config::Config;
-use crate::flows::Flows;
+use crate::flows::{self, Flows};
 use crate::programs::{self, Programs};
 use crate::queue::Queue;
 use crate::view::View;
@@ -58,19 +57,17 @@ impl Stands {
             next.away.insert(*address, since);
             if now.duration_since(since) < AWAITED {
                 next.awaited.insert(*address);
-                next.flows.extend_from_slice(known.of(given.private));
             }
         }
+        // There may be many, above all as an agent starts and has heard nobody.
+        let share = usize::try_from(flows::share(next.awaited.len())).unwrap_or(flows::MOST);
+        next.flows = next
+            .awaited
+            .iter()
+            .flat_map(|address| known.of(view.given[address].private).iter().take(share))
+            .copied()
+            .collect();
         next
-    }
-
-    /// Of what comes for the machine at `address`, what waits for it.
-    fn waits(&self, address: Ipv4Addr, is_told: bool) -> u32 {
-        match (self.awaited.contains(&address), is_told) {
-            (false, _) => away::HERE,
-            (true, true) => away::KNOWN,
-            (true, false) => away::UNKNOWN,
-        }
     }
 }
 
@@ -108,7 +105,10 @@ impl Ingress {
         let now = Instant::now();
         let stands = self
             .stands
-            .next(view, known, |on| lives.is_heard(on, now), now);
+            .next(view, known, |on| lives.is_close(on, now), now);
+        // Soon: when a far end hears nothing it sends its last segment once
+        // more, two round trips later. If that is kept, the far end learns at
+        // once what is missing, and does not take what it sent for late.
         // Noted before they are asked for.
         if self.stands.flows != stands.flows {
             programs.set_awaited(&stands.flows)?;
@@ -128,14 +128,15 @@ impl Ingress {
         let addresses = view.given.iter().map(|(address, given)| {
             let held = Held {
                 machine: given.private.octets(),
-                away: stands.waits(*address, known.told(given.private).is_some()),
+                away: stands.awaited.contains(address).into(),
                 until: if is_mine(address) { lease } else { 0 },
             };
             (*address, held)
         });
         programs.set_addresses(&addresses.collect())?;
         self.let_out(programs, stands)?;
-        self.announce(view.given.keys().copied().filter(is_mine).collect())
+        self.announce(view.given.keys().copied().filter(is_mine).collect());
+        Ok(())
     }
 
     /// Has what came for a machine while it was away brought to it, once it is
@@ -151,31 +152,42 @@ impl Ingress {
         self.queue.let_go()
     }
 
-    fn announce(&mut self, mine: Vec<Ipv4Addr>) -> anyhow::Result<()> {
+    fn announce(&mut self, mine: Vec<Ipv4Addr>) {
         let mut carried = BTreeMap::new();
         for address in mine {
             let left = self.carried.get(&address).copied();
             let left = left.unwrap_or(ANNOUNCEMENTS);
-            if left > 0 {
-                self.card
-                    .announce(address)
-                    .with_context(|| format!("{address} is not announced"))?;
-            }
-            carried.insert(address, left.saturating_sub(1));
+            let said = left == 0 || self.is_announced(address);
+            carried.insert(address, left - u8::from(left > 0 && said));
         }
         self.carried = carried;
-        Ok(())
+    }
+
+    /// Says to the outside that this node has the address. If it cannot now, it
+    /// answers who asks, and says it again.
+    fn is_announced(&self, address: Ipv4Addr) -> bool {
+        let said = self.card.announce(address);
+        if let Err(error) = &said {
+            tracing::debug!(%address, "is not announced: {error:#}");
+        }
+        said.is_ok()
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::flows::told_of;
     use crate::view::Given;
 
     const ADDRESS: Ipv4Addr = Ipv4Addr::new(203, 0, 113, 50);
     const PRIVATE: Ipv4Addr = Ipv4Addr::new(10, 96, 0, 2);
+
+    fn known() -> Flows {
+        let mut known = Flows::default();
+        known.learn(PRIVATE, 2);
+        known.speaks_on(PRIVATE, "w-0");
+        known
+    }
 
     fn view(keep: bool) -> View {
         let given = Given {
@@ -193,29 +205,53 @@ mod tests {
 
     #[test]
     fn a_kept_machine_is_away_while_no_node_that_is_heard_says_it_speaks() {
-        let (known, now) = (told_of("w-0", PRIVATE, 2), Instant::now());
+        let (known, now) = (known(), Instant::now());
         let before = Stands::default();
         let here = before.next(&view(true), &known, |on| on == "w-0", now);
         assert_eq!(here, Stands::default());
         let away = before.next(&view(true), &known, |_| false, now);
         assert_eq!(away.away[&ADDRESS], now);
         assert_eq!(away.flows, known.of(PRIVATE));
-        assert_eq!(away.waits(ADDRESS, true), away::KNOWN);
-        assert_eq!(away.waits(ADDRESS, false), away::UNKNOWN);
+        assert!(away.awaited.contains(&ADDRESS));
         // One that is not kept has nobody to wait for.
         let not_kept = before.next(&view(false), &known, |_| false, now);
         assert_eq!(not_kept, Stands::default());
     }
 
     #[test]
+    fn the_connections_of_many_that_are_away_fit_in_the_map_together() {
+        let mut known = Flows::default();
+        let mut view = view(true);
+        let one = view.given[&ADDRESS].clone();
+        for number in 0..=u8::MAX {
+            let private = Ipv4Addr::new(10, 96, 1, number);
+            known.learn(private, 1000);
+            let given = Given {
+                private,
+                ..one.clone()
+            };
+            view.given
+                .insert(Ipv4Addr::new(198, 51, 100, number), given);
+        }
+        let away = Stands::default().next(&view, &known, |_| false, Instant::now());
+        let each = |private: [u8; 4]| {
+            away.flows
+                .iter()
+                .filter(|one| one.machine == private)
+                .count()
+        };
+        assert!(away.flows.len() <= holdline_maps::MOST_TALKS as usize);
+        assert!(each([10, 96, 1, 0]) > 200 && each([10, 96, 1, 255]) > 200);
+    }
+
+    #[test]
     fn what_comes_for_it_is_kept_for_a_while_and_not_for_ever() {
-        let (known, start) = (told_of("w-0", PRIVATE, 2), Instant::now());
+        let (known, start) = (known(), Instant::now());
         let first = Stands::default().next(&view(true), &known, |_| false, start);
         let late = start + AWAITED;
         let last = first.next(&view(true), &known, |_| false, late);
         assert_eq!(last.away[&ADDRESS], start, "it is away since then");
         assert!(last.awaited.is_empty() && last.flows.is_empty());
-        assert_eq!(last.waits(ADDRESS, true), away::HERE);
         // Back and lost again, it is awaited anew.
         let back = last.next(&view(true), &known, |_| true, late);
         let again = back.next(&view(true), &known, |_| false, late);

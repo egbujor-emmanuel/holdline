@@ -38,22 +38,13 @@ pub struct Owned {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Held {
     pub machine: Address,
-    /// Not [`away::HERE`] while a kept machine is not known to run: a copy of
-    /// what comes for it then waits, and reaches it when it is back.
+    /// Not zero while a kept machine is not known to run: a copy of what comes
+    /// for its connections then waits, and reaches it when it is back.
     pub away: u32,
     /// Until when, on the kernel's monotonic clock, this node answers for the
     /// address on its card. The agent moves it on while it may; an agent that
     /// stops for any reason stops answering by itself.
     pub until: u64,
-}
-
-/// Of what comes for a machine that is away, what waits for it.
-pub mod away {
-    pub const HERE: u32 = 0;
-    /// What is of a connection it has, for these are noted here.
-    pub const KNOWN: u32 = 1;
-    /// Everything: which connections it has nobody has told.
-    pub const UNKNOWN: u32 = 2;
 }
 
 /// This node, as the programs need it.

@@ -76,7 +76,8 @@ pub fn chosen(
     opened: impl Fn(&FlowKey) -> bool,
 ) -> Chosen {
     let share = share(kept.len());
-    let mut open: BTreeMap<Ipv4Addr, Vec<(FlowKey, u64)>> = BTreeMap::new();
+    // Each with when it was last used, and whether it is one to tell of.
+    let mut open: BTreeMap<Ipv4Addr, Vec<(FlowKey, u64, bool)>> = BTreeMap::new();
     let mut forget = Vec::new();
     for (flow, talk) in talks {
         let silent = Duration::from_nanos(now.saturating_sub(talk.last));
@@ -89,10 +90,13 @@ pub fn chosen(
             }
         } else if !is_tcp && silent > QUIET {
             forget.push(flow);
-        } else if is_tcp || opened(&flow) {
+        } else {
+            // One that virtax has not noted may be about to be, for it waits
+            // yet, or was never let out. It has a place all the same.
+            let is_told = is_tcp || opened(&flow);
             open.entry(flow.machine.into())
                 .or_default()
-                .push((flow, talk.last));
+                .push((flow, talk.last, is_told));
         }
     }
     let most = usize::try_from(share / 4 * 3).unwrap_or(MOST);
@@ -100,16 +104,16 @@ pub fn chosen(
     let told = open
         .into_iter()
         .map(|(machine, mut flows)| {
-            flows.sort_unstable_by_key(|(flow, last)| {
-                (flow.protocol != TCP, std::cmp::Reverse(*last))
+            flows.sort_unstable_by_key(|(flow, last, is_told)| {
+                (!is_told, flow.protocol != TCP, std::cmp::Reverse(*last))
             });
             if flows.len() > most {
-                forget.extend(flows.drain(most..).map(|(flow, _)| flow));
+                forget.extend(flows.drain(most..).map(|(flow, _, _)| flow));
             }
             let noted = u32::try_from(flows.len()).unwrap_or(share);
             room.insert(machine, share.saturating_sub(noted));
-            flows.truncate(MOST);
-            let mut flows: Vec<FlowKey> = flows.into_iter().map(|(flow, _)| flow).collect();
+            let told = flows.into_iter().filter(|(_, _, is_told)| *is_told);
+            let mut flows: Vec<FlowKey> = told.map(|(flow, _, _)| flow).take(MOST).collect();
             // The same connections are the same list, whichever spoke last.
             flows.sort_unstable_by_key(saved);
             (machine, flows)
@@ -370,22 +374,24 @@ impl Flows {
     }
 }
 
-/// What is known once `from` has told of so many connections of a machine.
 #[cfg(test)]
-pub fn told_of(from: &str, machine: Ipv4Addr, count: u8) -> Flows {
-    let flow = |port| FlowKey {
-        machine: machine.octets(),
-        caller: [203, 0, 113, 200],
-        machine_port: [0, port],
-        caller_port: [1, 187],
-        protocol: TCP,
-        _pad: [0; 3],
-    };
-    let mut flows = Flows::default();
-    for part in written(machine, &Here::With((0..count).map(flow).collect()), 1) {
-        flows.hear(from, read(&part).expect("a whole part"));
+impl Flows {
+    /// Knows of so many connections of a machine.
+    pub fn learn(&mut self, machine: Ipv4Addr, count: u16) {
+        let flow = |port: u16| FlowKey {
+            machine: machine.octets(),
+            caller: [203, 0, 113, 200],
+            machine_port: port.to_be_bytes(),
+            caller_port: [1, 187],
+            protocol: TCP,
+            _pad: [0; 3],
+        };
+        self.of.insert(machine, (0..count).map(flow).collect());
     }
-    flows
+
+    pub fn speaks_on(&mut self, machine: Ipv4Addr, node: &str) {
+        self.speaks.insert(machine, node.to_owned());
+    }
 }
 
 #[cfg(test)]
@@ -589,6 +595,24 @@ mod tests {
             chosen.room,
             [(MACHINE, SHARE / 4), (other, SHARE - 1)].into()
         );
+    }
+
+    #[test]
+    fn what_is_not_told_of_takes_up_the_share_as_well() {
+        // UDP to a neighbour: virtax notes none of it as opened.
+        let talks: Vec<(FlowKey, Talk)> = (0..u16::MAX)
+            .take(SHARE as usize)
+            .map(|port| FlowKey {
+                protocol: 17,
+                ..flow(port)
+            })
+            .map(|flow| (flow, talk(SECOND, 0)))
+            .chain([(flow(1), talk(0, 0))])
+            .collect();
+        let chosen = chosen(talks, &kept(), SECOND, |_| false);
+        assert_eq!(chosen.told[&MACHINE], [flow(1)], "TCP goes before all that");
+        assert_eq!(chosen.room[&MACHINE], SHARE / 4);
+        assert_eq!(chosen.forget.len(), SHARE as usize / 4 + 1);
     }
 
     #[test]

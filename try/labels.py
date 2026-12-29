@@ -1,6 +1,6 @@
 """Labels taken off and put back while the machine runs, and new machines that get a private address the moment a kept one
 gives it up: none of them may be taken for the one before, and fall silent for it. And one that is older than the machine
-that has an address asks for the same: it does not get it."""
+that has an address asks for the same, and one that had it before says that it has it still: neither gets it."""
 
 import json
 import sys
@@ -52,15 +52,24 @@ def main() -> int:
         time.sleep(5)
         went = outside.phase(f"{name}, at the {'same' if same else 'BAD: another'} address", begin, name)[name]
         sources = {flow.source for flow in outside.of(name)}
-        fine.append(same and went.well and (sources == {OWN}) == bool(labels))
+        fine.append(same and went.well and (sources == {OWN} if labels else OWN not in sources))
     # Without any label a machine is virtax's alone again, and new connections leave as they always did.
     relabel(machine, KEPT)
     time.sleep(3)
+    saved = vx("machine", "get", machine)["labels"].get("holdline-has", "")
     vx("machine", "update", machine, "--no-labels")
     time.sleep(3)
     outside.sources.clear()
     fine.append(wait_until(lambda: outside.sources.get("fourth"), 10) and OWN not in outside.sources["fourth"])
     say("with its labels taken off, new connections come from", outside.sources)
+    # The agents' own note of when it had the address, saved by its owner and put back once another machine has it.
+    start_talking(outside, {"fifth": OWN_ADDRESS})
+    relabel(machine, OWN_ADDRESS | {"holdline-has": saved})
+    outside.sources.clear()
+    begin = time.monotonic()
+    time.sleep(6)
+    went = outside.phase("another puts back an old note", begin, "fifth")["fifth"]
+    fine.append(went.well and bool(saved) and OWN not in outside.sources.get("fourth", {OWN}))
     return verdict("LABELS", all(fine))
 
 

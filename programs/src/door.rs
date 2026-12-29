@@ -3,7 +3,7 @@ use aya_ebpf::bindings::tcx_action_base::TCX_NEXT;
 use aya_ebpf::bindings::{__sk_buff, TC_ACT_SHOT};
 use aya_ebpf::helpers::{bpf_clone_redirect, bpf_redirect, bpf_redirect_neigh};
 use aya_ebpf::programs::TcContext;
-use holdline_maps::{Address, Held, away, count, kind};
+use holdline_maps::{Address, Held, count, kind};
 use virtax_network_maps::{FlowKey, PortKey, hardware, host, place};
 
 use crate::packet::{ETHERNET, End, Packet, is_error};
@@ -90,7 +90,7 @@ pub fn door(ctx: &TcContext) -> i32 {
     if packet.opens(ctx) {
         return dropped(count::NOT_ASKED_FOR);
     }
-    if held.away != away::HERE && is_awaited(ctx, &packet, &held) {
+    if held.away != 0 && is_awaited(ctx, &packet, &held) {
         keep_for_later(ctx);
     }
     let Some(net) = maps::net(held.machine).filter(|net| net.kind == place::THERE) else {
@@ -131,13 +131,11 @@ fn is_virtaxs(ctx: &TcContext, packet: &Packet) -> bool {
     })
 }
 
-/// Whether this is of a TCP connection of the machine that `held` says is away.
+/// Whether this is of a TCP connection that the machine at `held` is known to
+/// have.
 fn is_awaited(ctx: &TcContext, packet: &Packet, held: &Held) -> bool {
     if packet.ip.protocol != TCP {
         return false;
-    }
-    if held.away == away::UNKNOWN {
-        return true;
     }
     packet.ports(ctx).is_some_and(|ports| {
         maps::is_noted(&FlowKey {

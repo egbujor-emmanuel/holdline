@@ -2,7 +2,7 @@
 
 Your payment provider lets in one address, and your worker has held a connection to it open since Monday. On Wednesday the server under that worker is switched off. The address changes, the connection is gone, and nobody can let you back in before Thursday.
 
-Holdline gives a [virtax](https://github.com/boxd-sh/virtax) machine an outside address of its own. Everything it sends leaves under that address, whichever server it runs on. The connections it has opened stay open when it is moved, and when the server it came from dies. With one more label they stay open when its own server dies.
+Holdline gives a [virtax](https://github.com/boxd-sh/virtax) machine an outside address of its own. What it sends to the outside leaves under that address, whichever server it runs on. The connections it has opened stay open when it is moved, and when the server it came from dies. With one more label they stay open when its own server dies.
 
 It runs beside virtax 0.1.26 as released. virtax is not patched, and nothing is installed in your machines. While it runs it writes to virtax in two ways only: over its API, and two of its packet maps, to say which connections a machine that arrives has open.
 
@@ -31,7 +31,7 @@ sudo try/run.sh all           # every trial below, a line for each
   39.71 SERVER LOST PASSED own held: True; virtax as it is broke: True
 ```
 
-No accounts, keys or addresses are needed: the outside is a network on the same machine. `sudo try/run.sh down` stops it all.
+No accounts, keys or addresses are needed: the outside is a network on the same machine. `sudo try/run.sh down` stops the cluster and takes its networks down.
 
 ## Use it
 
@@ -70,11 +70,12 @@ Every fault is real: the power of a virtual server is cut with `SIGKILL`, a cabl
 | | The same with virtax's default wait of 30 s | 6 of 6, 28.4 and 28.7 s | 0 of 6, the machine is gone |
 | `cut_off` | The server is cut off and runs on, so there are two copies until the cable is back | 6 of 6, 6.2 s; the old copy sends nothing | |
 | `crowded` | The server is lost under a machine with 1,000 connections, 12 public ports, 20 labels and a second disk, while another machine waits for its address | 1,000 of 1,000, 19.9 s; all of it is there again | |
+| `stalled` | virtax itself stops on the server and goes on later, while the machine and the agent beside it never stop | STALLED_ROW; the old copy sends nothing | |
 | `rough` | The agent is killed, the machine moved live, the next agent killed, its server lost, and the agent that rescues it killed half way, at four different moments | 6 of 6 every time, 31.1 s at worst | |
 | `labels` | The labels are changed while it runs, and four machines take the same address in turn | nothing is lost, nobody inherits a thing | |
 | `first_packet` | Four machines send from their first instant | 0 of 1,255 packets under another address | |
 
-Silence is the longest any connection had to wait, and the worst of two rounds. Most of it after a lost server is virtax's own wait before it calls a server dead: 30 s unless you set `dead_after`. The trials set it to 10 s, except in the row that says otherwise.
+Silence is the longest any connection had to wait, and the worst of two rounds. Most of it after a lost server is virtax's own wait before it calls a server dead: 30 s unless you set `dead_after`. The trials set it to 10 s. For the row at 30 s the cluster was set up with `DEAD_AFTER=30 sudo -E try/run.sh up`.
 
 `other_traffic` checks what is not a plain TCP connection. Each of these works from the machine's own address: UDP, UDP and ping in pieces, traceroute, a link on the way that takes only 1,200 bytes, names, neighbours on the same network, and a public port of virtax's. What the egress rules deny is still denied, and a stranger who tries the address finds nothing.
 
@@ -99,7 +100,7 @@ An address of its own costs a trip through the tunnel. Being kept costs far more
 - **An address that belongs to the machine**, not to the server under it, and moves between ingress nodes by itself within a second.
 - **Output that waits at the tap, before virtax sees it.** A kept machine's packets are let go only when a point that covers them is safe. That idea is Remus's (NSDI 2008). New is that it is made of virtax's own points, on an unmodified virtax, and holds for connections to servers that have never heard of virtax.
 - **An ingress node that keeps what the far ends say** while a machine is away, and lets it out when the machine is back. TCP asks twice as rarely each time it gets no answer, so a connection that was silent for 30 s would otherwise stay silent for up to another 30.
-- **A takeover that can be cut short anywhere.** The plan is written on the point itself, and sealed. `rough` kills the rescuing agent in the middle of its work, and another finishes it.
+- **A takeover that can be cut short.** The plan is written on the point itself, and sealed. `rough` kills the rescuing agent in the middle of its work, at five moments, and another finishes it, or leaves it when the owner has removed the copy meanwhile.
 
 [How it works](docs/how-it-works.md) has the path of a packet, the rules that keep two copies from ever speaking at once, and what to leave free on your servers.
 
@@ -113,7 +114,7 @@ An address of its own costs a trip through the tunnel. Being kept costs far more
 | [`install/`](install) | puts it on a cluster, takes it off |
 | [`try/`](try) | the cluster on one machine, and the trials |
 
-`cargo test --release` runs the unit tests, without a cluster.
+`cargo test --release` runs the unit tests, without a cluster, on Linux with what `try/cluster/tools.sh` installs. As root and with `-- --include-ignored` it also runs the packet programs in the kernel, on made-up packets, and checks what comes out. The whole output of the trials is in [`results/`](results).
 
 ## License
 

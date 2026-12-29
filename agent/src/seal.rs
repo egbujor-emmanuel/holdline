@@ -43,32 +43,25 @@ impl Seal {
     }
 }
 
-/// The label of a copy: the machine it was until then, and since when the first
-/// of them has had its address. It is written before the copy is there, and so
-/// cannot name it.
+/// The label of a copy: the machine it was until then. It is written before the
+/// copy is there, and so cannot name it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Carried {
     pub was: String,
-    pub since: SystemTime,
 }
 
 impl Carried {
     pub fn written(&self, seal: &Seal, address: &str) -> String {
-        let since = nanos(self.since);
-        let mac = seal.of(&[CARRIED, address, &self.was, &since]);
-        format!("{}/{since}/{mac}", self.was)
+        let mac = seal.of(&[CARRIED, address, &self.was]);
+        format!("{}/{mac}", self.was)
     }
 
     /// Reads a label, when the agents have written it for that address.
     pub fn read(seal: &Seal, address: &str, label: &str) -> Option<Self> {
-        let mut parts = label.split('/');
-        let (was, since, mac) = (parts.next()?, parts.next()?, parts.next()?);
-        if parts.next().is_some() || !seal.holds(&[CARRIED, address, was, since], mac) {
-            return None;
-        }
+        let (was, mac) = label.split_once('/')?;
+        let was = seal.holds(&[CARRIED, address, was], mac).then_some(was)?;
         Some(Self {
             was: was.to_owned(),
-            since: time(since)?,
         })
     }
 
@@ -78,8 +71,10 @@ impl Carried {
     }
 }
 
-/// The label of a machine that has its address: since when. It names both, so
-/// on another machine, or beside another address, it says nothing.
+/// The label of a machine that has its address: when it was noted. It names
+/// both, so on another machine, or beside another address, it says nothing. Of
+/// two such notes for one address the newest is good: the other is of a time
+/// before, put back by someone who has saved it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Has {
     pub since: SystemTime,
@@ -132,7 +127,6 @@ mod tests {
     fn carried() -> Carried {
         Carried {
             was: "mch_a".to_owned(),
-            since: since(),
         }
     }
 
@@ -153,18 +147,12 @@ mod tests {
         let seal = Seal::from(&[7; 32]);
         let label = carried().written(&seal, ADDRESS);
         let other = label.replace("mch_a", "mch_b");
-        let older = label.replace("/1798", "/1698");
-        for label in [
-            "mch_a",
-            "mch_a/1/",
-            "",
-            &other,
-            &older,
-            &format!("{label}/"),
-        ] {
+        let has = Has { since: since() }.written(&seal, "mch_a", ADDRESS);
+        let newer = has.replace("1798", "1898");
+        for label in ["mch_a", "mch_a/", "", &other, &format!("{label}/")] {
             assert_eq!(Carried::read(&seal, ADDRESS, label), None, "{label}");
         }
-        for label in ["", "/", "1", "1/", &label] {
+        for label in ["", "/", "1", "1/", &label, &newer] {
             assert_eq!(Has::read(&seal, "mch_a", ADDRESS, label), None, "{label}");
         }
     }

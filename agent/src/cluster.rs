@@ -113,8 +113,7 @@ pub fn notes(
             let id: &str = machine.id.as_ref();
             match (having.get(id), Has::of(seal, machine)) {
                 (Some(address), None) => {
-                    let since = Carried::of(seal, machine).map_or(now, |from| from.since);
-                    let has = Has { since }.written(seal, id, &address.to_string());
+                    let has = Has { since: now }.written(seal, id, &address.to_string());
                     Some((machine.id.clone(), Some(has)))
                 }
                 // Left there, it would be good again if it asks again.

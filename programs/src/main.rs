@@ -7,9 +7,9 @@
 //!            \____ the worker ____/          \___ an ingress node ___/
 //! ```
 //!
-//! No node remembers a connection: an address is replaced one to one, so any
-//! ingress node can carry any packet at any time, and a node's loss loses
-//! nothing but the packets it had in hand.
+//! No packet's way depends on a connection that a node remembers: an address is
+//! replaced one to one, so any ingress node can carry any packet at any time,
+//! and a node's loss loses nothing but the packets it had in hand.
 #![no_std]
 #![no_main]
 #![expect(

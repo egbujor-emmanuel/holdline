@@ -8,7 +8,7 @@ on:
         description: One trial with all it says, or all of them with a line for each
         type: choice
         default: server_lost
-        options: [server_lost, all, moved, cut_off, crowded, rough planned, rough stopped, rough removed, rough queued, rough copied, labels, first_packet, other_traffic, speed, cost]
+        options: [server_lost, all, moved, cut_off, stalled, crowded, rough planned, rough stopped, rough removed, rough queued, rough copied, labels, first_packet, other_traffic, speed, cost]
 permissions:
   contents: read
 jobs:
@@ -58,3 +58,8 @@ jobs:
           cargo fmt --all --check && (cd programs && cargo fmt --check)
           cargo clippy --release --all-targets --locked -- -D warnings
           cargo test --release --locked
+      - name: The packet programs, run in the kernel
+        run: |
+          export PATH=$HOME/.cargo/bin:$PATH
+          tests=$(cargo test --release --locked --no-run --message-format=json | jq -r 'select(.executable != null and .target.name == "holdline" and .profile.test) | .executable' | tail -1)
+          sudo "$tests" --include-ignored

@@ -34,7 +34,7 @@ use crate::view::{CARRIED, Given, KEEP, LABEL, Lost, Reserved};
 const PLAN: &str = "holdline-plan-";
 /// The seal of the plan.
 const SEAL: &str = "holdline-seal";
-/// On the point with the plan, once the copy is made: which it is.
+/// On the point with the plan, once the copy is made: the agents' word for it.
 const COPY: &str = "holdline-copy";
 /// On a disk made for a machine's copy: which machine.
 const FOR: &str = "holdline-for";
@@ -46,6 +46,9 @@ const RUNS_WITHIN: Duration = Duration::from_secs(30);
 const AGAIN: Duration = Duration::from_millis(200);
 /// How long an end that failed, and that no other agent could make, waits.
 const ALONE: Duration = Duration::from_secs(5);
+/// How long an address waits for a copy that only one agent can make: that one
+/// may be gone as well.
+const RESERVED: Duration = Duration::from_secs(600);
 
 /// What is to be done about a machine.
 #[derive(Debug)]
@@ -66,18 +69,45 @@ impl Task {
     }
 }
 
+impl Planned {
+    fn age(&self) -> Duration {
+        self.taken
+            .and_then(|taken| taken.elapsed().ok())
+            .unwrap_or_default()
+    }
+}
+
 /// What a machine's copy needs that no point holds by itself.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 struct Plan {
     name: String,
     labels: BTreeMap<String, String>,
     tags: Vec<String>,
-    /// Since when the machine, or the one it was carried on from, had its address.
-    since: SystemTime,
     /// The public ports that led to it, with the net device and its port.
     ports: Vec<(String, String, u16)>,
     /// The host names that led to it, with its port.
     hosts: Vec<(String, u16)>,
+    /// Whether this is all there is. Where a point has no room for that it says
+    /// whose the address is, and no more.
+    is_whole: bool,
+}
+
+impl Plan {
+    /// As much as any point has room for.
+    fn shortened(&self) -> Self {
+        let address = self.labels.get_key_value(LABEL);
+        Self {
+            name: String::new(),
+            labels: address
+                .map(|(k, v)| (k.clone(), v.clone()))
+                .into_iter()
+                .collect(),
+            tags: Vec::new(),
+            ports: Vec::new(),
+            hosts: Vec::new(),
+            is_whole: false,
+        }
+    }
 }
 
 /// A takeover that is written down.
@@ -101,24 +131,29 @@ impl Planned {
     fn read(seal: &Seal, point: &Point) -> Option<Self> {
         let on = point.labels.get(ON)?;
         let written = joined(&point.labels);
-        let parts = [point.of.to_string(), on.clone(), written];
-        if !seal.holds(
-            &parts.each_ref().map(String::as_str),
-            point.labels.get(SEAL)?,
-        ) {
+        if !seal.holds(&parts(point, on, &written), point.labels.get(SEAL)?) {
             return None;
         }
+        let copied = point
+            .labels
+            .get(COPY)
+            .is_some_and(|mac| seal.holds(&[COPY, point.id.as_ref()], mac));
         Some(Self {
             of: point.of.clone(),
             on: on.clone(),
             point: point.id.clone(),
             ready: point.state == PointState::Ready,
             taken: point.made,
-            copied: point.labels.contains_key(COPY),
+            copied,
             private: cluster::private(&point.shape),
-            plan: serde_json::from_str(&parts[2]).ok()?,
+            plan: serde_json::from_str(&written).ok()?,
         })
     }
+}
+
+/// What a plan's seal is over: it is good on its own point alone.
+fn parts<'p>(point: &'p Point, on: &'p str, written: &'p str) -> [&'p str; 4] {
+    [point.id.as_ref(), point.of.as_ref(), on, written]
 }
 
 /// The labels that say `plan`, in pieces that virtax takes, or none when a
@@ -186,6 +221,7 @@ pub fn reserved(planned: &[Planned], machines: &[Machine]) -> Reserved {
     planned
         .iter()
         .filter(|planned| machines.iter().all(|machine| machine.id != planned.of))
+        .filter(|planned| planned.plan.is_whole || planned.age() < RESERVED)
         .filter_map(|planned| {
             let address = planned.plan.labels.get(LABEL)?.parse().ok()?;
             // Where another machine has its private address by now, a word of
@@ -257,10 +293,12 @@ pub async fn left_undone(
                 from: planned.on,
             }),
             (Fate::CallOff, _) => {
-                client.point(&planned.point).remove().await?;
+                call_off(client, &planned.point).await?;
                 tracing::info!(machine = %planned.of, "its server is back: it is not carried on");
             }
-            _ if planned.ready => tasks.push(Task::Finish(Box::new(planned))),
+            _ if planned.ready && planned.plan.is_whole => {
+                tasks.push(Task::Finish(Box::new(planned)))
+            }
             _ => {}
         }
     }
@@ -298,11 +336,6 @@ async fn begin(
     // them nowhere.
     let ports = client.ports().list().machine(&machine.id).await?;
     let hosts = client.hosts().list().machine(&machine.id).await?;
-    let since = Has::of(seal, machine)
-        .map(|has| has.since)
-        .or_else(|| Carried::of(seal, machine).map(|carried| carried.since))
-        .or(machine.made)
-        .unwrap_or(SystemTime::UNIX_EPOCH);
     let plan = Plan {
         name: machine.name.clone(),
         labels: machine
@@ -312,7 +345,7 @@ async fn begin(
             .map(|(label, value)| (label.clone(), value.clone()))
             .collect(),
         tags: machine.tags.clone(),
-        since,
+        is_whole: true,
         ports: ports
             .into_iter()
             .filter_map(|port| Some((port.id.to_string(), port.to?)))
@@ -347,19 +380,45 @@ async fn write(
     on: &str,
     plan: &Plan,
 ) -> anyhow::Result<bool> {
-    let written = serde_json::to_string(plan)?;
-    let mut labels = point.labels.clone();
-    labels.retain(|label, _| !label.starts_with(PLAN));
-    labels.insert(TAKING.to_owned(), "yes".to_owned());
-    let mac = seal.of(&[point.of.as_ref(), on, &written]);
-    labels.insert(SEAL.to_owned(), mac);
-    let Some(pieces) = spread(&written, labels.len()) else {
-        tracing::warn!(machine = %point.of, "has more labels, ports and names than a point can note: if this agent ends before the copy runs, no other can finish it");
-        return Ok(false);
+    let others = without_plan(&point.labels);
+    let labels = |plan: &Plan| {
+        let written = serde_json::to_string(plan)?;
+        // With the seal and the word that it is taken.
+        let pieces = spread(&written, others.len() + 2);
+        let ours = [
+            (TAKING.to_owned(), "yes".to_owned()),
+            (SEAL.to_owned(), seal.of(&parts(point, on, &written))),
+        ];
+        anyhow::Ok(pieces.map(|pieces| pieces.into_iter().chain(ours).chain(others.clone())))
     };
-    labels.extend(pieces);
+    let (labels, is_written) = match labels(plan)? {
+        Some(all) => (all, true),
+        None => {
+            tracing::warn!(machine = %point.of, "has more labels, ports and names than a point can note: if this agent ends before the copy runs, no other can finish it");
+            let short = labels(&plan.shortened())?;
+            (short.context("its point has no room for a note")?, false)
+        }
+    };
     client.point(&point.id).update().labels(labels).await?;
-    Ok(true)
+    Ok(is_written)
+}
+
+/// The labels of a point but for those of a plan.
+fn without_plan(labels: &BTreeMap<String, String>) -> BTreeMap<String, String> {
+    let is_plan = |label: &str| label.starts_with(PLAN) || [TAKING, SEAL, COPY].contains(&label);
+    let others = labels.iter().filter(|(label, _)| !is_plan(label));
+    others
+        .map(|(label, value)| (label.clone(), value.clone()))
+        .collect()
+}
+
+/// Takes the plan off a point, which stays: it may be the only one that covers
+/// what the machine has said.
+async fn call_off(client: &Client, point: &PointId) -> anyhow::Result<()> {
+    let point = client.point(point);
+    let labels = without_plan(&point.get().await?.labels);
+    point.update().labels(labels).await?;
+    Ok(())
 }
 
 /// Makes the copy, unless it is made, leads to it what led to the machine, and
@@ -370,11 +429,8 @@ async fn finish(client: &Client, seal: &Seal, planned: &mut Planned) -> anyhow::
         .labels
         .get(LABEL)
         .context("the lost machine had no address")?;
-    let carried = Carried {
-        was: of.to_string(),
-        since: plan.since,
-    }
-    .written(seal, address);
+    let was = of.to_string();
+    let carried = Carried { was }.written(seal, address);
     let made = client.machines().list().label(CARRIED, &carried).await?;
     let copy = match first_since(made, |machine| machine.made, planned.taken) {
         Some(copy) => copy,
@@ -384,26 +440,35 @@ async fn finish(client: &Client, seal: &Seal, planned: &mut Planned) -> anyhow::
         }
         None => {
             let point = newest_safe(client, &of, &planned.on).await?;
-            make(client, &point, &plan, &carried).await?
+            make(client, seal, &point, &plan, &carried).await?
         }
     };
     if !std::mem::replace(&mut planned.copied, true) {
-        note_copy(client, &planned.point, &copy.id).await?;
+        note_copy(client, seal, &planned.point).await?;
     }
     for (port, net, to) in &plan.ports {
         let to = Target::new(&copy.id, net, *to);
-        let led = client.port(port.as_str()).point(Some(to)).await;
-        unless_missing(led.map(drop), "public port", port)?;
+        let port = client.port(port.as_str());
+        let led = match port.get().await {
+            Ok(now) if now.to.is_none() => port.point(Some(to)).await.map(drop),
+            now => now.map(drop),
+        };
+        unless_missing(led, "public port")?;
     }
     for (host, to) in &plan.hosts {
         let to = HostTarget::new(&copy.id, *to);
-        let led = client.host(host.as_str()).point(to).await;
-        unless_missing(led.map(drop), "host name", host)?;
+        let host = client.host(host.as_str());
+        let led = match host.get().await {
+            Ok(now) if now.to.is_none() => host.point(to).await.map(drop),
+            now => now.map(drop),
+        };
+        unless_missing(led, "host name")?;
     }
     // The copy starts from its point: only once it runs may that go. And its
     // address is its own, for as long as the plan keeps others from it.
     let runs_on = runs(client, &copy).await?;
-    let has = Has { since: plan.since }.written(seal, copy.id.as_ref(), address);
+    let now = SystemTime::now();
+    let has = Has { since: now }.written(seal, copy.id.as_ref(), address);
     cluster::note(client, &copy.id, Some(has)).await?;
     forget(client, &of).await?;
     tracing::info!(machine = %of, as_ = %copy.id, on = %runs_on, "carried on");
@@ -424,20 +489,21 @@ fn first_since<T>(
 }
 
 /// Notes on the point with the plan that the copy is made.
-async fn note_copy(client: &Client, point: &PointId, copy: &MachineId) -> anyhow::Result<()> {
-    let point = client.point(point);
+async fn note_copy(client: &Client, seal: &Seal, id: &PointId) -> anyhow::Result<()> {
+    let point = client.point(id);
     let mut labels = point.get().await?.labels;
-    labels.insert(COPY.to_owned(), copy.to_string());
+    labels.insert(COPY.to_owned(), seal.of(&[COPY, id.as_ref()]));
     point.update().labels(labels).await?;
     Ok(())
 }
 
-/// What led to the machine and is given back since leads nowhere any more, and
-/// keeps nothing from being finished.
-fn unless_missing(led: Result<(), virtax::Error>, what: &str, id: &str) -> anyhow::Result<()> {
+/// What led to the machine and was given back since leads nowhere any more, and
+/// keeps nothing from being finished. What its owner has pointed elsewhere since
+/// leads there.
+fn unless_missing(led: Result<(), virtax::Error>, what: &str) -> anyhow::Result<()> {
     match led {
         Err(error) if error.class() == Some(Class::Missing) => {
-            tracing::warn!("a {what}, {id}, does not lead to the copy: {error}");
+            tracing::warn!("a {what} does not lead to the copy: {error}");
             Ok(())
         }
         led => Ok(led?),
@@ -472,10 +538,17 @@ async fn newest_safe(client: &Client, machine: &MachineId, from: &str) -> anyhow
     let points = client.points().list().of(machine).await?;
     let safe = points
         .into_iter()
-        .filter(|point| point.state == PointState::Ready && point.doubtful.is_none())
+        .filter(|point| point.state == PointState::Ready)
         .filter_map(|point| Some((point.made, point.labels.get(ON)?.clone(), point)))
         .collect();
-    newest_of(safe, from).context("no point of it is safe: it was not kept on that worker yet")
+    let newest = newest_of(safe, from)
+        .context("no point of it is safe: it was not kept on that worker yet")?;
+    // What was let go once it was safe no older one covers.
+    anyhow::ensure!(
+        newest.doubtful.is_none(),
+        "virtax does not vouch for its newest point any more"
+    );
+    Ok(newest)
 }
 
 /// One of an earlier stay there is not it: after that the machine has spoken
@@ -500,15 +573,21 @@ async fn remove(client: &Client, machine: &Machine) -> anyhow::Result<()> {
     }
 }
 
+/// The label of the disks made for the copy of the machine `was`.
+fn made_for(seal: &Seal, was: &MachineId) -> String {
+    format!("{was}/{}", seal.of(&[FOR, was.as_ref()]))
+}
+
 /// Makes the copy, with every device and the very addresses it had, so that
 /// nothing changes for what runs in it.
 async fn make(
     client: &Client,
+    seal: &Seal,
     point: &Point,
     plan: &Plan,
     carried: &str,
 ) -> anyhow::Result<Machine> {
-    let was = point.of.to_string();
+    let was = made_for(seal, &point.of);
     // There is no copy, so these are from an attempt that failed.
     for disk in client.disks().list().label(FOR, &was).await? {
         client
@@ -545,7 +624,8 @@ async fn make(
     Ok(create.await?)
 }
 
-/// A copy of a disk as the point has it, labelled as made for the machine `was`.
+/// A copy of a disk as the point has it, labelled as made for the machine that
+/// `was`.
 async fn copied(client: &Client, point: &Point, disk: &str, was: &str) -> anyhow::Result<DiskId> {
     let frozen = point
         .disk(disk)

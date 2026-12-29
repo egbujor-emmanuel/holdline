@@ -18,7 +18,8 @@ use crate::flows::{self, Looked};
 use crate::queue::Queue;
 use crate::view::Role;
 
-const OBJECT: &[u8] = aya::include_bytes_aligned!(concat!(env!("OUT_DIR"), "/holdline-programs"));
+pub const OBJECT: &[u8] =
+    aya::include_bytes_aligned!(concat!(env!("OUT_DIR"), "/holdline-programs"));
 const TUNNEL: &str = "virtax-net-tun";
 
 /// The maps of virtax's that the programs of each role read there.
@@ -27,7 +28,7 @@ const ON_A_WORKER: [&str; 2] = [names::OPENED, names::LEFT];
 const ON_AN_INGRESS: [&str; 1] = [names::PUBLIC];
 /// Those of our own that only a worker fills.
 const A_WORKERS_OWN: [&str; 2] = [name::ROOM, name::ASKED];
-const OURS: [&str; 10] = [
+pub const OURS: [&str; 10] = [
     name::MACHINES,
     name::ADDRESSES,
     name::JOINED,
@@ -312,6 +313,12 @@ impl Programs {
             match talks.insert(flow, &talk, NEW) {
                 Err(MapError::SyscallError(error))
                     if error.io_error.kind() == ErrorKind::AlreadyExists => {}
+                Err(MapError::SyscallError(error))
+                    if error.io_error.raw_os_error() == Some(libc::E2BIG) =>
+                {
+                    tracing::warn!("there is no room to note more connections");
+                    return Ok(());
+                }
                 noted => noted?,
             }
         }

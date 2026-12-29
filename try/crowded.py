@@ -50,6 +50,8 @@ def main() -> int:
     wait_until_dead("worker-0")
     after = outside.all_say_more("own", 90)
 
+    begin, on_the_disk = time.monotonic(), said_by(first_port, 40)
+    say(f"asked for what is on its second disk, it says {on_the_disk!r} after {time.monotonic() - begin:.1f} s")
     copy = machine_named("own")
     led = {port["id"]: port["to"] for port in vx("port", "list")["ports"]}
     labels = {key: value for key, value in copy["labels"].items() if key not in ("holdline-carried", "holdline-has")}
@@ -59,7 +61,7 @@ def main() -> int:
         "it has every label and tag": labels == LABELS and set(copy["tags"]) == TAGS,
         "every public port leads to it": all(led[p]["machine"] == copy["id"] and led[p]["port"] == to for p, to in ports.items()),
         "the one that waits got out, and never by the address": OWN not in outside.sources.get("waiting", {OWN}),
-        "what was written on the second disk is there": said_by(first_port) == "on the disk\n",
+        "what was written on the second disk is there": on_the_disk == "on the disk\n",
         "the owner's own point is there": any(p["id"] == owners for p in points()),
         "no point of the agents' is left of the lost one": not [
             p for p in points() if p["of"] == lost and "holdline-on" in p["labels"]

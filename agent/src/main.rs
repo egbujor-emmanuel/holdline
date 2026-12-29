@@ -12,6 +12,8 @@ mod ingress;
 mod keep;
 mod links;
 mod node;
+#[cfg(test)]
+mod packets;
 mod programs;
 mod pulse;
 mod queue;

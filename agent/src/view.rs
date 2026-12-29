@@ -1,5 +1,6 @@
 //! What the cluster says: its nodes, and which machine asks for which address.
 
+use std::cmp::Reverse;
 use std::collections::BTreeMap;
 use std::net::Ipv4Addr;
 use std::time::{Instant, SystemTime};
@@ -149,16 +150,17 @@ pub struct Asking {
     pub has: Option<Has>,
 }
 
-/// The claim of a machine to an address, the best first.
+/// The claim of a machine to an address, the best first: of two that say that
+/// they have it, the one of which that was noted last.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Claim {
-    /// It has it, since then.
-    Has(SystemTime),
-    /// It is the copy of one that had it since then.
-    Carried(SystemTime),
+    /// It has it, as was noted then.
+    Has(Reverse<SystemTime>),
     /// It had it a moment ago, as far as this node knows: its owner has just
     /// written its labels anew, and the agents' own is not there again yet.
     Had,
+    /// It is the copy of one that had it.
+    Carried,
     /// It asks for it.
     Asks,
 }
@@ -169,11 +171,11 @@ impl Asking {
             let address = self.address.parse().ok()?;
             Some(before.get(&address)?.machine == self.id)
         };
-        match (self.has, &self.carried) {
-            (Some(has), _) => Claim::Has(has.since),
-            (None, Some(from)) => Claim::Carried(from.since),
-            (None, None) if had() == Some(true) => Claim::Had,
-            (None, None) => Claim::Asks,
+        match self.has {
+            Some(has) => Claim::Has(Reverse(has.since)),
+            None if had() == Some(true) => Claim::Had,
+            None if self.carried.is_some() => Claim::Carried,
+            None => Claim::Asks,
         }
     }
 }
@@ -456,6 +458,15 @@ mod tests {
         };
         let both = |one: &Asking| vec![older.clone(), one.clone()];
         assert_eq!(holder(both(&has_it), &Reserved::new()), ["mch_b"]);
+        // Another had it before, and its owner has saved the note of that time.
+        let had_it = Asking {
+            has: has(3),
+            ..older.clone()
+        };
+        assert_eq!(
+            holder(vec![had_it, has_it.clone()], &Reserved::new()),
+            ["mch_b"]
+        );
         // Its owner has just written its labels anew: the agents remember it.
         let (before, _) = given(vec![has_it], &BTreeMap::new(), &Reserved::new(), &pool());
         let (after, refused) = given(both(&holder_now), &before, &Reserved::new(), &pool());
@@ -465,7 +476,6 @@ mod tests {
         let copy = Asking {
             carried: Some(Carried {
                 was: "mch_lost".to_owned(),
-                since: time(9),
             }),
             ..holder_now
         };
@@ -516,7 +526,6 @@ mod tests {
         let address = "203.0.113.50";
         let carried = Some(Carried {
             was: "mch_lost".to_owned(),
-            since: time(1),
         });
         let waits = asks("mch_a", 2, address, Some("10.96.0.3"));
         let copy = Asking {
@@ -552,7 +561,6 @@ mod tests {
         let copy = Asking {
             carried: Some(Carried {
                 was: "mch_lost".to_owned(),
-                since: time(1),
             }),
             ..asks("mch_c", 5, address, Some("10.96.0.2"))
         };
