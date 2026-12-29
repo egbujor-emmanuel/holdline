@@ -22,6 +22,11 @@ def load(n):
             if f.read(32768) != hashlib.sha256(b"%d" % i).digest() * 1024: raise OSError("wrong or no bytes")
             at["bytes"] += 32768
     except OSError as e: at["error"] = str(e)
+def greet():
+    with socket.create_server(("", 8000)) as door:
+        while True:
+            s, _ = door.accept(); s.sendall(name.encode()); s.close()
+threading.Thread(target=greet, daemon=True).start()
 for n in range(4): threading.Thread(target=tick, args=(n,), daemon=True).start()
 for n in range(2): threading.Thread(target=load, args=(n,), daemon=True).start()
 while True:

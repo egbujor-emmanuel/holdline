@@ -5,38 +5,54 @@
 //! that is not safe yet fails: from then on nothing it sends is let go there.
 //! Only then is the newest safe point chosen, so none that has let anything go
 //! can come after it.
+//!
+//! The agent that does this may be lost as well, at any step. So before the
+//! machine is removed all that its copy needs is written on a point of it, and
+//! what comes after that is done the same way by whoever finds such a point,
+//! as often as it takes.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
 use anyhow::Context;
+use serde::{Deserialize, Serialize};
 use virtax::{Block, Client, HostTarget, Machine, MachineId, Phase, Point, PointState, Target};
 
-use crate::keep::{CALLED, OF, ON, TAKING};
-use crate::view::{KEEP, LABEL};
+use crate::keep::{ON, PLAN, TAKING};
+use crate::view::{CARRIED, KEEP, LABEL};
 
 const REMOVED_WITHIN: Duration = Duration::from_secs(60);
 const RUNS_WITHIN: Duration = Duration::from_secs(30);
 const AGAIN: Duration = Duration::from_millis(200);
 
-/// What is to be done about a machine, or about a takeover left half done.
+/// What is to be done about a machine.
 #[derive(Debug)]
 pub enum Task {
-    TakeOver { machine: Box<Machine>, from: String },
-    /// The machine is removed already, and its copy was never made.
+    /// Its server is lost.
+    Begin { machine: Box<Machine>, from: String },
+    /// It is removed, and this point of it says what is left to do.
     Finish { point: Box<Point> },
-    /// The copy was made, and the point it began from still says otherwise.
-    Forget { point: Box<Point> },
 }
 
 impl Task {
     /// Names it, so that it is done once at a time.
     pub fn name(&self) -> String {
         match self {
-            Self::TakeOver { machine, .. } => machine.id.to_string(),
-            Self::Finish { point } | Self::Forget { point } => point.of.to_string(),
+            Self::Begin { machine, .. } => machine.id.to_string(),
+            Self::Finish { point } => point.of.to_string(),
         }
     }
+}
+
+/// What a machine's copy needs that no point holds by itself.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+struct Plan {
+    name: String,
+    labels: BTreeMap<String, String>,
+    /// The public ports that led to it, with the net device and its port.
+    ports: Vec<(String, String, u16)>,
+    /// The host names that led to it, with its port.
+    hosts: Vec<(String, u16)>,
 }
 
 pub fn is_kept(machine: &Machine) -> bool {
@@ -44,15 +60,15 @@ pub fn is_kept(machine: &Machine) -> bool {
         && machine.labels.get(KEEP).is_some_and(|keep| keep == "yes")
 }
 
-/// The machines to take over: kept, meant to run, and on a worker the cluster
-/// itself has given up.
-pub fn wanted(machines: &[Machine], dead: &BTreeSet<String>) -> Vec<Task> {
+/// The machines to take over: kept, meant to run, and on a worker that is
+/// lost.
+pub fn wanted(machines: &[Machine], lost: &BTreeSet<String>) -> Vec<Task> {
     machines
         .iter()
         .filter(|machine| is_kept(machine) && machine.wanted == Phase::Running)
         .filter_map(|machine| {
             let on = machine.on.as_ref()?.to_string();
-            dead.contains(&on).then(|| Task::TakeOver {
+            lost.contains(&on).then(|| Task::Begin {
                 machine: Box::new(machine.clone()),
                 from: on,
             })
@@ -60,91 +76,90 @@ pub fn wanted(machines: &[Machine], dead: &BTreeSet<String>) -> Vec<Task> {
         .collect()
 }
 
-/// The takeovers whose agent was lost on the way. A point says that one had
-/// begun: when no machine has its address the copy was never made, and when
-/// one has, the point is to be forgotten before that machine is ever removed,
-/// or the removed machine would come back.
+/// The takeovers that an agent began and did not end: the machine is gone,
+/// and a point of it still says that one is under way.
 pub async fn left_undone(client: &Client, machines: &[Machine]) -> anyhow::Result<Vec<Task>> {
-    let phases: BTreeMap<&str, Phase> = machines
-        .iter()
-        .flat_map(|machine| machine.shape.nets().map(|net| (net, machine.phase)))
-        .filter_map(|(net, phase)| Some((net.address.as_deref()?, phase)))
-        .collect();
     let points = client.points().list().label(TAKING, "yes").await?;
     Ok(points
         .into_iter()
         .filter(|point| point.state == PointState::Ready)
         .filter(|point| !machines.iter().any(|machine| machine.id == point.of))
-        .filter_map(|point| {
-            let copy = phases.get(point.labels.get(OF)?.as_str()).copied();
-            let point = Box::new(point);
-            match copy {
-                None => Some(Task::Finish { point }),
-                Some(Phase::Running) => Some(Task::Forget { point }),
-                Some(_) => None,
-            }
+        .map(|point| Task::Finish {
+            point: Box::new(point),
         })
         .collect())
 }
 
 pub async fn run(client: &Client, task: Task) -> anyhow::Result<()> {
-    match task {
-        Task::TakeOver { machine, from } => take_over(client, &machine, &from).await,
-        Task::Finish { point } => {
-            let name = point.labels.get(CALLED).cloned().unwrap_or_default();
-            let from = point.labels.get(ON).cloned().unwrap_or_default();
-            let point = newest_safe(client, &point.of, &from).await?;
-            let made = make(client, &point, &point.labels, &name).await?;
-            runs(client, &made).await?;
-            forget(client, &point.of).await?;
-            tracing::info!(machine = %made.id, "a takeover left half done is finished");
-            Ok(())
-        }
-        Task::Forget { point } => forget(client, &point.of).await,
-    }
+    let point = match task {
+        Task::Begin { machine, from } => begin(client, &machine, &from).await?,
+        Task::Finish { point } => *point,
+    };
+    finish(client, &point).await
 }
 
-async fn take_over(client: &Client, machine: &Machine, from: &str) -> anyhow::Result<()> {
+/// Writes down what the machine's copy needs, and removes the machine.
+/// Answers the point that has the plan.
+async fn begin(client: &Client, machine: &Machine, from: &str) -> anyhow::Result<Point> {
     let point = newest_safe(client, &machine.id, from).await?;
-    tracing::info!(machine = %machine.id, %from, point = %point.id, "its server is lost: carrying it on");
-    client
-        .point(&point.id)
-        .update()
-        .labels(
-            point
-                .labels
-                .clone()
-                .into_iter()
-                .chain([
-                    (TAKING.to_owned(), "yes".to_owned()),
-                    (CALLED.to_owned(), machine.name.clone()),
-                ]),
-        )
-        .await?;
-    // What leads to the machine is read while it is there: its removal
-    // points them nowhere.
+    tracing::info!(machine = %machine.id, %from, "its server is lost: carrying it on");
+    // What leads to the machine is read while it is there: its removal points
+    // them nowhere.
     let ports = client.ports().list().machine(&machine.id).await?;
     let hosts = client.hosts().list().machine(&machine.id).await?;
+    let plan = Plan {
+        name: machine.name.clone(),
+        labels: machine.labels.clone(),
+        ports: ports
+            .into_iter()
+            .filter_map(|port| Some((port.id.to_string(), port.to?)))
+            .map(|(id, to)| (id, to.net, to.port))
+            .collect(),
+        hosts: hosts
+            .into_iter()
+            .filter_map(|host| Some((host.id.to_string(), host.to?.port)))
+            .collect(),
+    };
+    let mut labels = point.labels.clone();
+    labels.insert(TAKING.to_owned(), "yes".to_owned());
+    labels.insert(PLAN.to_owned(), serde_json::to_string(&plan)?);
+    let point = client.point(&point.id).update().labels(labels).await?;
     client.machine(&machine.id).stop().force().await?;
     remove(client, machine).await?;
-    let point = newest_safe(client, &machine.id, from).await?;
-    let made = make(client, &point, &machine.labels, &machine.name).await?;
-    for port in ports {
-        if let Some(to) = port.to {
-            let to = Target::new(&made.id, to.net, to.port);
-            client.port(&port.id).point(Some(to)).await?;
+    Ok(point)
+}
+
+/// Makes the copy, unless it is made, leads to it what led to the machine, and
+/// forgets the takeover once the copy runs.
+async fn finish(client: &Client, planned: &Point) -> anyhow::Result<()> {
+    let label = |label: &str| {
+        planned
+            .labels
+            .get(label)
+            .with_context(|| format!("the point {} has no label {label}", planned.id))
+    };
+    let plan: Plan = serde_json::from_str(label(PLAN)?).context("the plan is not one")?;
+    let was = planned.of.to_string();
+    let made = client.machines().list().label(CARRIED, &was).await?;
+    let copy = match made.into_iter().next() {
+        Some(copy) => copy,
+        None => {
+            let point = newest_safe(client, &planned.of, label(ON)?).await?;
+            make(client, &point, &plan).await?
         }
+    };
+    for (port, net, to) in plan.ports {
+        let to = Target::new(&copy.id, net, to);
+        client.port(port.as_str()).point(Some(to)).await?;
     }
-    for host in hosts {
-        if let Some(to) = host.to {
-            let to = HostTarget::new(&made.id, to.port);
-            client.host(&host.id).point(to).await?;
-        }
+    for (host, to) in plan.hosts {
+        let to = HostTarget::new(&copy.id, to);
+        client.host(host.as_str()).point(to).await?;
     }
-    // The copy starts from the point: only once it runs may that go.
-    let on = runs(client, &made).await?;
-    forget(client, &machine.id).await?;
-    tracing::info!(machine = %machine.id, as_ = %made.id, %on, "carried on");
+    // The copy starts from its point: only once it runs may that go.
+    let on = runs(client, &copy).await?;
+    forget(client, &planned.of).await?;
+    tracing::info!(machine = %was, as_ = %copy.id, %on, "carried on");
     Ok(())
 }
 
@@ -194,20 +209,16 @@ async fn remove(client: &Client, machine: &Machine) -> anyhow::Result<()> {
 
 /// Makes the copy, with every device and the very addresses it had, so that
 /// nothing changes for what runs in it.
-async fn make(
-    client: &Client,
-    point: &Point,
-    labels: &BTreeMap<String, String>,
-    name: &str,
-) -> anyhow::Result<Machine> {
+async fn make(client: &Client, point: &Point, plan: &Plan) -> anyhow::Result<Machine> {
     let boot = client.point(&point.id).boot_disk().await?;
     let mut create = client
         .machines()
-        .create_from_point(&point.id, &boot.id);
-    if !name.is_empty() {
-        create = create.name(name);
+        .create_from_point(&point.id, &boot.id)
+        .label(CARRIED, point.of.to_string());
+    if !plan.name.is_empty() {
+        create = create.name(&plan.name);
     }
-    for (label, value) in labels.iter().filter(|(label, _)| ![OF, ON, TAKING, CALLED].contains(&label.as_str())) {
+    for (label, value) in plan.labels.iter().filter(|(label, _)| *label != CARRIED) {
         create = create.label(label, value);
     }
     for net in point.shape.nets() {

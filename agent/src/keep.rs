@@ -19,8 +19,8 @@ use crate::queue::Queue;
 pub const OF: &str = "holdline-of";
 pub const ON: &str = "holdline-on";
 pub const TAKING: &str = "holdline-taking";
-/// The name of the machine, for its copy, which the machine cannot give any more.
-pub const CALLED: &str = "holdline-called";
+/// What the machine's copy is to be, written there before the machine is removed.
+pub const PLAN: &str = "holdline-plan";
 
 const NAME: &str = "holdline";
 const PATIENCE: Duration = Duration::from_secs(20);
@@ -77,6 +77,7 @@ async fn keep(client: Client, kept: Kept, queue: Queue) {
         if last.is_some() {
             rest(&waited, covered).await;
         }
+        let round = Instant::now();
         covered = waited.last().unwrap_or(covered);
         // A packet is noted just before it is in the queue.
         tokio::time::sleep(LOOK).await;
@@ -84,16 +85,19 @@ async fn keep(client: Client, kept: Kept, queue: Queue) {
             block_in_place(|| queue.end_epoch())
         })
         .await;
+        let ended = round.elapsed();
         // A point that fails is asked for again within the same epoch: any
         // later one covers what waited when the epoch ended as well.
         let point = until_done(&kept, "no point of it is safe, and what it sends waits", || {
             point_of(&client, &kept)
         })
         .await;
+        let safe = round.elapsed();
         until_done(&kept, "what it sent is not let go", async || {
             block_in_place(|| queue.let_go())
         })
         .await;
+        tracing::debug!(?ended, ?safe, let_go = ?round.elapsed(), "a round");
         if last.is_none() {
             tracing::info!(machine = %kept.machine, address = %kept.private, "is kept: a point of it is safe");
         }

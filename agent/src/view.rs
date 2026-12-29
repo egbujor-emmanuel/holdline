@@ -10,6 +10,9 @@ use serde::{Deserialize, Serialize};
 pub const LABEL: &str = "holdline";
 /// The label that has such a machine outlive its server, when it says `yes`.
 pub const KEEP: &str = "holdline-keep";
+/// The label a machine has that was carried on, with the name of the machine it
+/// was until then.
+pub const CARRIED: &str = "holdline-carried";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -41,6 +44,10 @@ pub struct Given {
     /// The worker it runs on, as the cluster has it.
     #[serde(default)]
     pub on: Option<String>,
+    /// Whether it was carried on from a server that was lost, and so has
+    /// connections open that this cluster's workers never saw opened.
+    #[serde(default)]
+    pub carried: bool,
 }
 
 /// What a worker does with what comes out of a kept machine's tap on it.
@@ -90,6 +97,7 @@ pub struct Asking {
     pub private: Option<Ipv4Addr>,
     pub keep: bool,
     pub on: Option<String>,
+    pub carried: bool,
 }
 
 /// Why a machine that asks for an address has none.
@@ -139,6 +147,7 @@ pub fn given(
                 private,
                 keep: machine.keep,
                 on: machine.on,
+                carried: machine.carried,
             },
         );
     }
@@ -210,6 +219,7 @@ mod tests {
             private: private.map(|address| address.parse().expect("an address")),
             keep: false,
             on: None,
+            carried: false,
         }
     }
 
@@ -219,6 +229,7 @@ mod tests {
             private: Ipv4Addr::new(10, 96, 0, 2),
             keep,
             on: Some(on.to_owned()),
+            carried: false,
         }
     }
 

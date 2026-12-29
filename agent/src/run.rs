@@ -36,6 +36,9 @@ const AGAIN: Duration = Duration::from_secs(5);
 const DOUBT: Duration = Duration::from_secs(15);
 /// What the cluster last said, for a start while it does not answer.
 const KEPT: &str = "/var/lib/holdline/view.json";
+/// The connections the machines kept elsewhere have open, for an agent that
+/// starts after their worker is lost.
+const KNOWN: &str = "/var/lib/holdline/flows";
 /// After taking an address a node says so this many times, a beat apart: one
 /// announcement may be lost.
 const ANNOUNCEMENTS: u8 = 3;
@@ -62,7 +65,9 @@ pub async fn run(config: &Config) -> anyhow::Result<()> {
         }
         .follow(tell),
     );
-    let mut known = Flows::default();
+    let mut known = Flows::restored(&std::fs::read(KNOWN).unwrap_or_default(), Instant::now());
+    let mut saved = known.saved();
+    let mut save = tokio::time::interval(ASK);
     let mut lives = Lives::new(config.gone_after(), config.back_after(), Instant::now());
     let mut round = tokio::time::interval(BEAT);
     round.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -77,6 +82,15 @@ pub async fn run(config: &Config) -> anyhow::Result<()> {
                 {
                     lives.heard(&beat, Instant::now());
                     known.told(&flows::read(beat.flows).unwrap_or_default(), Instant::now());
+                }
+            }
+            _ = save.tick() => {
+                let now = known.saved();
+                if now != saved {
+                    if let Err(error) = write(KNOWN, &now) {
+                        tracing::warn!("the open connections are not saved: {error:#}");
+                    }
+                    saved = now;
                 }
             }
             _ = round.tick() => {
@@ -129,10 +143,15 @@ fn kept() -> View {
 }
 
 fn keep(view: &View) -> anyhow::Result<()> {
-    let path = Path::new(KEPT);
+    write(KEPT, &serde_json::to_vec(view)?)
+}
+
+/// Writes a file whole or not at all.
+fn write(path: &str, bytes: &[u8]) -> anyhow::Result<()> {
+    let path = Path::new(path);
     std::fs::create_dir_all(path.parent().context("it lies in a directory")?)?;
     let new = path.with_extension("new");
-    std::fs::write(&new, serde_json::to_vec(view)?)?;
+    std::fs::write(&new, bytes)?;
     Ok(std::fs::rename(new, path)?)
 }
 
@@ -322,7 +341,7 @@ struct Node<'c> {
     /// The taps held here, by their machines' private addresses.
     taps: BTreeMap<Ipv4Addr, Tap>,
     /// The machines that were here a round ago.
-    here: BTreeSet<Ipv4Addr>,
+    here: BTreeSet<String>,
     programs: Programs,
     card: Option<Card>,
     /// The machines the host's rules were last written for.
@@ -552,14 +571,19 @@ impl<'c> Node<'c> {
     /// here has open. After a live move virtax has done so itself; after a
     /// takeover only the others remember.
     fn settle_arrived(&mut self, view: &View, known: &mut Flows) -> anyhow::Result<()> {
-        known.keep_only(|machine| view.given.values().any(|given| given.private == machine));
+        known.forget_gone(
+            |machine| view.given.values().any(|given| given.private == machine),
+            Instant::now(),
+        );
         let mut here = BTreeSet::new();
         for given in view.given.values() {
+            // By its name and not its address: the word of a copy may come
+            // after its tap, and until then the word is of the lost machine.
             if self.programs.tap(given.private)?.is_none() {
                 continue;
             }
-            here.insert(given.private);
-            if given.keep && !self.here.contains(&given.private) {
+            here.insert(given.machine.clone());
+            if given.carried && !self.here.contains(&given.machine) {
                 let flows = known.of(given.private);
                 self.programs.note_opened(&flows)?;
                 if !flows.is_empty() {
