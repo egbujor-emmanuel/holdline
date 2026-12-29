@@ -9,7 +9,7 @@ import time
 
 from common import (
     _env, FAR, HERE, KEPT, OWN, STARTS, Outside, cut_power, log_of, on, points, private, said_by, say, ssh, start, verdict, vx, wait_until,
-    wait_until_dead, words_of,
+    wait_until_dead, watch_console, words_of,
 )
 
 MANY, PORTS = 200, 12
@@ -38,6 +38,7 @@ def main() -> int:
     code = (HERE / "inside_crowd.py").read_text()
     lost = start("own", LABELS, "python3", "-c", code, "own", FAR, str(MANY), options=options)
     subprocess.Popen(["vx", "machine", "logs", lost, "--follow"], stdout=open("/tmp/console", "w"), stderr=subprocess.STDOUT, env=_env)
+    watch_console(lost, "/tmp/kernel")
     wait_until(lambda: len(outside.of("own")) >= MANY, STARTS)
     say(f"{len(outside.of('own'))} of {MANY} connections are open")
     if len(outside.of("own")) < MANY:
@@ -63,6 +64,7 @@ def main() -> int:
         say("load on worker-0:", on("worker-0", "uptime; top -bn1 | head -14; tc -s qdisc show | grep -A3 plug"))
     subprocess.run(ssh("worker-0", "sudo cat /tmp/own.pcap"), stdout=open("/tmp/own.pcap", "wb"))
     say("the owner of the connections says:\n" + "".join(open("/tmp/console").readlines()[-60:]))
+    say("its kernel says:\n" + "".join(open("/tmp/kernel").readlines()[-150:]))
     cut_power("worker-0")
     say("worker-0 loses power; the machine that waits for the address runs on worker-1")
     wait_until_dead("worker-0")
