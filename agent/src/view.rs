@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 use std::net::Ipv4Addr;
-use std::time::SystemTime;
+use std::time::{Instant, SystemTime};
 
 use serde::{Deserialize, Serialize};
 
@@ -33,6 +33,27 @@ pub struct View {
     pub nodes: Vec<Node>,
     /// Each address given out, and the machine it is for.
     pub given: BTreeMap<Ipv4Addr, Given>,
+    /// The machines on this worker that have none, by their private address.
+    #[serde(default)]
+    pub plain: BTreeMap<Ipv4Addr, String>,
+}
+
+/// The view, and when the cluster was asked for it, if it was since the start.
+#[derive(Clone, Debug, Default)]
+pub struct Told {
+    pub view: View,
+    pub asked: Option<Instant>,
+}
+
+impl View {
+    pub fn word(&self, private: Ipv4Addr) -> Word<'_> {
+        let given = self.given.values().find(|given| given.private == private);
+        match (given, self.plain.get(&private)) {
+            (Some(given), _) => Word::Given(given),
+            (None, Some(machine)) => Word::Plain(machine),
+            (None, None) => Word::Nobody,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -62,27 +83,42 @@ pub enum Stand {
     Free,
 }
 
-/// Whose a held tap is, once that is known. A tap may be there before the
-/// cluster's word of the machine that comes with it, and until then the word
-/// is of the machine before.
+/// Whose a held tap is, once that is known.
 pub type Whose = Option<String>;
 
-/// How this worker, `me`, stands to a tap: `given` is the machine that has
-/// the tap's address now, and `held` whose output is held here already. A tap
-/// is one machine's for as long as it is there: it is let go or freed by that
-/// machine's word alone, never because the machine is no longer there or
-/// another has its address.
-pub fn stand(given: Option<&Given>, held: Option<&Whose>, me: &str) -> Stand {
-    let its_own = |given: &Given| {
-        given.on.as_deref() == Some(me)
+/// What the cluster says of a tap's address: which machine has it.
+#[derive(Clone, Copy, Debug)]
+pub enum Word<'v> {
+    /// One with an address of its own.
+    Given(&'v Given),
+    /// One on this worker that has none.
+    Plain(&'v str),
+    /// None that is of any matter here.
+    Nobody,
+}
+
+/// How this worker, `me`, stands to a tap whose output is held here already
+/// when `held` says so.
+///
+/// A tap is one machine's for as long as it is there: it is let go or freed by
+/// that machine's word alone, never because the machine is no longer there or
+/// another has its address. And a private address may go to a new machine
+/// within a moment, so a word is of the machine at the tap only when it is
+/// `fresh`, asked for after the tap was there. An older one frees and names
+/// nothing.
+pub fn stand(word: Word<'_>, fresh: bool, held: Option<&Whose>, me: &str) -> Stand {
+    let its_own = |machine: &str| {
+        fresh
             && held
                 .and_then(Option::as_ref)
-                .is_none_or(|whose| *whose == given.machine)
+                .is_none_or(|whose| whose == machine)
     };
-    match given {
-        Some(given) if given.keep && its_own(given) => Stand::Keep,
-        Some(given) if !given.keep && its_own(given) => Stand::Free,
-        Some(given) if given.keep => Stand::Hold,
+    match word {
+        Word::Given(given) if given.on.as_deref() == Some(me) && its_own(&given.machine) => {
+            if given.keep { Stand::Keep } else { Stand::Free }
+        }
+        Word::Plain(machine) if its_own(machine) => Stand::Free,
+        Word::Given(given) if given.keep => Stand::Hold,
         _ if held.is_some() => Stand::Hold,
         _ => Stand::Free,
     }
@@ -230,63 +266,67 @@ mod tests {
         }
     }
 
+    const FRESH: bool = true;
+    const STALE: bool = false;
+
     #[test]
     fn a_kept_machine_is_let_speak_only_where_the_cluster_says_it_runs() {
-        assert_eq!(
-            stand(Some(&kept("mch_a", true, "w-0")), None, "w-0"),
-            Stand::Keep
-        );
-        assert_eq!(
-            stand(Some(&kept("mch_a", true, "w-0")), None, "w-1"),
-            Stand::Hold
-        );
-        assert_eq!(
-            stand(Some(&kept("mch_a", false, "w-0")), None, "w-0"),
-            Stand::Free
-        );
+        let (keep, not) = (kept("mch_a", true, "w-0"), kept("mch_a", false, "w-0"));
+        assert_eq!(stand(Word::Given(&keep), FRESH, None, "w-0"), Stand::Keep);
+        assert_eq!(stand(Word::Given(&keep), FRESH, None, "w-1"), Stand::Hold);
+        assert_eq!(stand(Word::Given(&not), FRESH, None, "w-0"), Stand::Free);
     }
 
     #[test]
     fn a_server_that_comes_back_never_lets_its_old_copy_speak() {
         let whose = Some("mch_old".to_owned());
-        let held = Some(&whose);
-        assert_eq!(
-            stand(Some(&kept("mch_new", true, "w-1")), held, "w-0"),
-            Stand::Hold
-        );
-        assert_eq!(
-            stand(Some(&kept("mch_new", true, "w-0")), held, "w-0"),
-            Stand::Hold
-        );
-        assert_eq!(
-            stand(Some(&kept("mch_new", false, "w-1")), held, "w-0"),
-            Stand::Hold
-        );
-        assert_eq!(
-            stand(Some(&kept("mch_new", false, "w-0")), held, "w-0"),
-            Stand::Hold
-        );
-        assert_eq!(stand(None, held, "w-0"), Stand::Hold);
+        for (keep, on) in [(true, "w-1"), (true, "w-0"), (false, "w-1"), (false, "w-0")] {
+            let new = kept("mch_new", keep, on);
+            for fresh in [FRESH, STALE] {
+                let stands = stand(Word::Given(&new), fresh, Some(&whose), "w-0");
+                assert_eq!(stands, Stand::Hold, "{new:?}, fresh: {fresh}");
+            }
+        }
+        for word in [Word::Nobody, Word::Plain("mch_new")] {
+            assert_eq!(stand(word, FRESH, Some(&whose), "w-0"), Stand::Hold);
+        }
     }
 
     #[test]
     fn a_copy_whose_tap_is_there_before_the_clusters_word_of_it_is_kept_once_the_word_comes() {
-        let before = kept("mch_old", true, "w-0");
-        assert_eq!(stand(Some(&before), None, "w-1"), Stand::Hold);
-        assert_eq!(stand(Some(&before), Some(&None), "w-1"), Stand::Hold);
+        let (before, after) = (kept("mch_old", true, "w-0"), kept("mch_new", true, "w-1"));
+        assert_eq!(stand(Word::Given(&before), STALE, None, "w-1"), Stand::Hold);
         assert_eq!(
-            stand(Some(&kept("mch_new", true, "w-1")), Some(&None), "w-1"),
+            stand(Word::Given(&after), FRESH, Some(&None), "w-1"),
             Stand::Keep
         );
     }
 
     #[test]
-    fn a_machine_whose_label_is_taken_off_is_free_again() {
-        let given = kept("mch_a", false, "w-0");
+    fn a_new_machine_at_the_address_of_one_just_removed_is_not_taken_for_it() {
+        // The word is still of the machine before, and names this very worker.
+        let old = kept("mch_old", true, "w-0");
+        assert_eq!(stand(Word::Given(&old), STALE, None, "w-0"), Stand::Hold);
+        // The next word is of the new one, whatever that asks for.
+        let new = kept("mch_new", false, "w-0");
         assert_eq!(
-            stand(Some(&given), Some(&Some("mch_a".to_owned())), "w-0"),
+            stand(Word::Given(&new), FRESH, Some(&None), "w-0"),
             Stand::Free
         );
+        assert_eq!(
+            stand(Word::Plain("mch_new"), FRESH, Some(&None), "w-0"),
+            Stand::Free
+        );
+    }
+
+    #[test]
+    fn a_machine_whose_labels_are_taken_off_is_free_again() {
+        let whose = Some("mch_a".to_owned());
+        let not = kept("mch_a", false, "w-0");
+        for word in [Word::Given(&not), Word::Plain("mch_a")] {
+            assert_eq!(stand(word, FRESH, Some(&whose), "w-0"), Stand::Free);
+            assert_eq!(stand(word, STALE, Some(&whose), "w-0"), Stand::Hold);
+        }
     }
 
     fn pool() -> Vec<Block> {

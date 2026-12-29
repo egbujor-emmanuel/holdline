@@ -173,6 +173,16 @@ impl Programs {
         Ok((net.kind == theirs::place::HERE).then_some(net.place))
     }
 
+    /// The private address of the machine whose tap this is.
+    pub fn at(&mut self, tap: u32) -> anyhow::Result<Option<Ipv4Addr>> {
+        Ok(self
+            .hash::<[u8; 4], theirs::Net>(names::NETS)?
+            .iter()
+            .filter_map(Result::ok)
+            .find(|(_, net)| net.kind == theirs::place::HERE && net.place == tap)
+            .map(|(address, _)| address.into()))
+    }
+
     /// Has what comes out of `tap` wait in `queue`. From when this returns
     /// nothing the machine sends goes past it, whether an agent runs or not.
     pub fn hold(&mut self, tap: u32, queue: &Queue) -> anyhow::Result<()> {

@@ -213,8 +213,9 @@ def start_talking(outside: Outside, asked: dict[str, dict[str, str]]) -> dict[st
     code = (HERE / "inside.py").read_text()
     ids = {name: start(name, labels, "python3", "-c", code, name, FAR) for name, labels in asked.items()}
     wanted = (TICKS + LOADS) * len(asked)
-    wait_until(lambda: len(outside.flows) >= wanted, 40)
-    say(f"{len(outside.flows)} of {wanted} connections open, from {', '.join(asked)}")
-    if len(outside.flows) < wanted:
+    count = lambda: sum(len(outside.of(name)) for name in asked)  # noqa: E731
+    wait_until(lambda: count() >= wanted, 40)
+    say(f"{count()} of {wanted} connections open, from {', '.join(asked)}")
+    if count() < wanted:
         sys.exit("the machines did not open their connections")
     return ids

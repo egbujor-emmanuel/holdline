@@ -16,6 +16,7 @@ def connect(what: str) -> socket.socket:
             break
         except OSError:
             time.sleep(0.5)
+    s.settimeout(None)
     s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
     s.sendall(what.ljust(16).encode())
     return s

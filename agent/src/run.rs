@@ -22,8 +22,8 @@ use crate::flows::{self, Flows};
 use crate::keep::{Keeper, Kept, forget_points};
 use crate::programs::{self, Programs};
 use crate::queue::Queue;
-use crate::view::{Given, Refused, Role, Stand, View, Whose, given, stand};
-use crate::{cluster, host, state, takeover};
+use crate::view::{Given, Refused, Role, Stand, Told, View, Whose, Word, given, stand};
+use crate::{cluster, host, queue, state, takeover};
 
 const PORT: u16 = 7477;
 /// How often the cluster is asked what is wanted.
@@ -59,6 +59,7 @@ pub async fn run(config: &Config) -> anyhow::Result<()> {
     tokio::spawn(
         Following {
             client: node.client.clone(),
+            me: config.name.clone(),
             pool: config.addresses.clone(),
             leads,
             under_way: Arc::default(),
@@ -86,7 +87,7 @@ pub async fn run(config: &Config) -> anyhow::Result<()> {
                 }
             }
             _ = save.tick() => {
-                let state = node.state(&told.borrow(), &lives, &refused.borrow());
+                let state = node.state(&told.borrow().view, &lives, &refused.borrow());
                 if let Err(error) = serde_json::to_vec(&state).map_err(Into::into).and_then(|state| write(state::FILE, &state)) {
                     tracing::warn!("what this agent says of itself is not written: {error:#}");
                 }
@@ -99,8 +100,7 @@ pub async fn run(config: &Config) -> anyhow::Result<()> {
                 }
             }
             _ = round.tick() => {
-                let view = told.borrow_and_update().clone();
-                node.settle(&view, &lives, &mut known)?;
+                let Told { view, asked } = told.borrow_and_update().clone(); node.settle(&view, asked, &lives, &mut known)?;
                 let opened = node.opened()?;
                 let mut parts = opened.chunks(flows::MOST).map(flows::written);
                 let first = parts.next().unwrap_or_default();
@@ -140,11 +140,14 @@ async fn beside_virtax<'c>(
     }
 }
 
-fn kept() -> View {
-    std::fs::read(KEPT)
+fn kept() -> Told {
+    let view = std::fs::read(KEPT)
         .ok()
-        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-        .unwrap_or_default()
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok());
+    Told {
+        view: view.unwrap_or_default(),
+        asked: None,
+    }
 }
 
 fn keep(view: &View) -> anyhow::Result<()> {
@@ -247,6 +250,7 @@ impl GivenUp {
 /// Follows the cluster, and takes over what is lost when this agent leads.
 struct Following {
     client: watch::Receiver<Option<Client>>,
+    me: String,
     pool: Vec<crate::view::Block>,
     leads: watch::Receiver<Watch>,
     under_way: Arc<Mutex<BTreeSet<String>>>,
@@ -255,7 +259,7 @@ struct Following {
 
 impl Following {
     /// While the cluster does not answer, what it last said stands.
-    async fn follow(mut self, tell: watch::Sender<View>, refuse: watch::Sender<Vec<Refused>>) {
+    async fn follow(mut self, tell: watch::Sender<Told>, refuse: watch::Sender<Vec<Refused>>) {
         let Ok(client) = self
             .client
             .wait_for(Option::is_some)
@@ -268,6 +272,7 @@ impl Following {
         let mut refused_before: Vec<Refused> = Vec::new();
         let mut silent = false;
         loop {
+            let asked = Instant::now();
             match self.ask(&client).await {
                 Ok((view, refused)) => {
                     if std::mem::take(&mut silent) {
@@ -278,16 +283,15 @@ impl Following {
                     }
                     let _ = refuse.send(refused.clone());
                     refused_before = refused;
-                    let changed = tell.send_if_modified(|told| {
-                        let changed = *told != view;
-                        if changed {
-                            told.clone_from(&view);
-                        }
-                        changed
-                    });
-                    if changed && let Err(error) = keep(&view) {
+                    if tell.borrow().view != view
+                        && let Err(error) = keep(&view)
+                    {
                         tracing::warn!("what the cluster says is not kept: {error:#}");
                     }
+                    let _ = tell.send(Told {
+                        view,
+                        asked: Some(asked),
+                    });
                 }
                 Err(error) => {
                     if !std::mem::replace(&mut silent, true) {
@@ -315,7 +319,15 @@ impl Following {
                 }
             }
             let (given, refused) = given(cluster::asking(&machines), &self.pool);
-            Ok((View { nodes, given }, refused))
+            let plain = cluster::plain(&machines, &given, &self.me);
+            Ok((
+                View {
+                    nodes,
+                    given,
+                    plain,
+                },
+                refused,
+            ))
         })
         .await
         .context("no answer in time")?
@@ -358,6 +370,9 @@ struct Node<'c> {
     client: watch::Receiver<Option<Client>>,
     /// The taps held here, by their machines' private addresses.
     taps: BTreeMap<Ipv4Addr, Tap>,
+    /// The taps of the machines that matter here, by their private addresses,
+    /// and when each was first seen.
+    seen: BTreeMap<Ipv4Addr, (u32, Instant)>,
     /// The machines that were here a round ago.
     here: BTreeSet<String>,
     programs: Programs,
@@ -378,10 +393,11 @@ impl<'c> Node<'c> {
         };
         let programs = Self::programs(config, card.as_ref())?;
         tracing::info!(node = %config.name, role = ?config.role, "running beside virtax");
-        Ok(Self {
+        let mut node = Self {
             config,
             client,
             taps: BTreeMap::new(),
+            seen: BTreeMap::new(),
             here: BTreeSet::new(),
             programs,
             card,
@@ -389,7 +405,22 @@ impl<'c> Node<'c> {
             carried: BTreeMap::new(),
             carriers: BTreeMap::new(),
             looked: Instant::now(),
-        })
+        };
+        if config.role == Role::Worker {
+            node.take_up()?;
+        }
+        Ok(node)
+    }
+
+    /// Takes up the taps that an agent before this one left held, for the
+    /// cluster's word to say what becomes of them.
+    fn take_up(&mut self) -> anyhow::Result<()> {
+        for tap in queue::taps()? {
+            if let Some(private) = self.programs.at(tap)? {
+                self.hold(private, tap)?;
+            }
+        }
+        Ok(())
     }
 
     fn programs(config: &Config, card: Option<&Card>) -> anyhow::Result<Programs> {
@@ -408,7 +439,13 @@ impl<'c> Node<'c> {
         Ok(programs)
     }
 
-    fn settle(&mut self, view: &View, lives: &Lives, known: &mut Flows) -> anyhow::Result<()> {
+    fn settle(
+        &mut self,
+        view: &View,
+        asked: Option<Instant>,
+        lives: &Lives,
+        known: &mut Flows,
+    ) -> anyhow::Result<()> {
         let now = Instant::now();
         if now.duration_since(self.looked) >= ASK {
             self.looked = now;
@@ -439,7 +476,7 @@ impl<'c> Node<'c> {
         }
         self.carriers = carriers;
         match self.config.role {
-            Role::Worker => self.settle_worker(view, &there, known),
+            Role::Worker => self.settle_worker(view, asked, &there, known),
             Role::Ingress => self.settle_ingress(view),
         }
     }
@@ -486,12 +523,14 @@ impl<'c> Node<'c> {
     fn settle_worker(
         &mut self,
         view: &View,
+        asked: Option<Instant>,
         there: &BTreeMap<&str, Ipv4Addr>,
         known: &mut Flows,
     ) -> anyhow::Result<()> {
         // Held before it may send under its address, never after.
-        self.settle_kept(view)?;
-        self.settle_arrived(view, known)?;
+        let fresh = self.look(view.given.values().map(|given| given.private), asked)?;
+        self.settle_kept(view, &fresh)?;
+        self.settle_arrived(view, &fresh, known)?;
         let machines = view
             .given
             .iter()
@@ -525,45 +564,66 @@ impl<'c> Node<'c> {
         Ok(())
     }
 
+    /// Looks at the taps of these machines and of those held here, and answers
+    /// the ones that were there before the cluster was asked: what it said is
+    /// of the machines they are of.
+    fn look(
+        &mut self,
+        given: impl Iterator<Item = Ipv4Addr>,
+        asked: Option<Instant>,
+    ) -> anyhow::Result<BTreeSet<Ipv4Addr>> {
+        let now = Instant::now();
+        let all: BTreeSet<Ipv4Addr> = given.chain(self.taps.keys().copied()).collect();
+        let mut seen = BTreeMap::new();
+        for private in all {
+            if let Some(tap) = self.programs.tap(private)? {
+                let before = self.seen.get(&private).filter(|(was, _)| *was == tap);
+                seen.insert(private, before.copied().unwrap_or((tap, now)));
+            }
+        }
+        self.seen = seen;
+        Ok(self
+            .seen
+            .iter()
+            .filter(|(_, (_, since))| asked.is_some_and(|asked| asked > *since))
+            .map(|(private, _)| *private)
+            .collect())
+    }
+
     /// Holds what the kept machines here send, and keeps those that run here.
-    fn settle_kept(&mut self, view: &View) -> anyhow::Result<()> {
-        let given: BTreeMap<Ipv4Addr, &Given> = view
-            .given
-            .values()
-            .map(|given| (given.private, given))
-            .collect();
+    fn settle_kept(&mut self, view: &View, fresh: &BTreeSet<Ipv4Addr>) -> anyhow::Result<()> {
         let all: BTreeSet<Ipv4Addr> = self
             .taps
             .keys()
             .copied()
             .chain(
-                given
-                    .iter()
-                    .filter(|(_, given)| given.keep)
-                    .map(|(private, _)| *private),
+                view.given
+                    .values()
+                    .filter(|given| given.keep)
+                    .map(|given| given.private),
             )
             .collect();
         for private in all {
-            let tap = self.programs.tap(private)?;
-            let given = given.get(&private).copied();
+            let tap = self.seen.get(&private).map(|(tap, _)| *tap);
+            let word = view.word(private);
             if self
                 .taps
                 .get(&private)
                 .is_some_and(|held| Some(held.tap) != tap)
             {
-                self.free(private, given)?;
+                self.free(private, word)?;
             }
             let Some(tap) = tap else { continue };
             let held = self.taps.get(&private).map(|held| &held.whose);
-            match stand(given, held, &self.config.name) {
-                Stand::Free => self.free(private, given)?,
+            match stand(word, fresh.contains(&private), held, &self.config.name) {
+                Stand::Free => self.free(private, word)?,
                 Stand::Hold => {
                     let held = self.hold(private, tap)?;
                     if let Some(keeper) = held.keeper.take() {
                         tracing::warn!(machine = %keeper.kept.machine, "is not this worker's to keep any more: what it sends here waits");
                     }
                 }
-                Stand::Keep => self.keep(private, tap, given)?,
+                Stand::Keep => self.keep(private, tap, word)?,
             }
         }
         Ok(())
@@ -586,11 +646,11 @@ impl<'c> Node<'c> {
         }
     }
 
-    fn keep(&mut self, private: Ipv4Addr, tap: u32, given: Option<&Given>) -> anyhow::Result<()> {
+    fn keep(&mut self, private: Ipv4Addr, tap: u32, word: Word<'_>) -> anyhow::Result<()> {
         let client = self.client.borrow().clone();
         let on = self.config.name.clone();
         let held = self.hold(private, tap)?;
-        let Some(given) = given else {
+        let Word::Given(given) = word else {
             return Ok(());
         };
         held.whose = Some(given.machine.clone());
@@ -610,7 +670,7 @@ impl<'c> Node<'c> {
 
     /// Ends the holding at a tap that is gone, or whose machine is a kept one
     /// no more.
-    fn free(&mut self, private: Ipv4Addr, given: Option<&Given>) -> anyhow::Result<()> {
+    fn free(&mut self, private: Ipv4Addr, word: Word<'_>) -> anyhow::Result<()> {
         let Some(held) = self.taps.remove(&private) else {
             return Ok(());
         };
@@ -620,7 +680,12 @@ impl<'c> Node<'c> {
         held.queue.remove()?;
         // The points of a machine that is gone may be what it is being
         // carried on from.
-        let lives_on = given.is_some_and(|given| Some(&given.machine) == held.whose.as_ref());
+        let there = match word {
+            Word::Given(given) => Some(given.machine.as_str()),
+            Word::Plain(machine) => Some(machine),
+            Word::Nobody => None,
+        };
+        let lives_on = there.is_some() && there == held.whose.as_deref();
         if let (Some(keeper), Some(client), true) =
             (held.keeper, self.client.borrow().clone(), lives_on)
         {
@@ -637,16 +702,21 @@ impl<'c> Node<'c> {
     /// Tells virtax's own map which connections a machine that has just come
     /// here has open. After a live move virtax has done so itself; after a
     /// takeover only the others remember.
-    fn settle_arrived(&mut self, view: &View, known: &mut Flows) -> anyhow::Result<()> {
+    fn settle_arrived(
+        &mut self,
+        view: &View,
+        fresh: &BTreeSet<Ipv4Addr>,
+        known: &mut Flows,
+    ) -> anyhow::Result<()> {
         known.forget_gone(
             |machine| view.given.values().any(|given| given.private == machine),
             Instant::now(),
         );
         let mut here = BTreeSet::new();
         for given in view.given.values() {
-            // By its name and not its address: the word of a copy may come
-            // after its tap, and until then the word is of the lost machine.
-            if self.programs.tap(given.private)?.is_none() {
+            // The word of a copy may come after its tap, and until then the
+            // word is of the lost machine.
+            if !fresh.contains(&given.private) {
                 continue;
             }
             here.insert(given.machine.clone());

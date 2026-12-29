@@ -28,6 +28,7 @@ while True:
 told: dict[str, dict] = {}
 knocks: dict[str, dict] = {}
 sources: dict[str, set[str]] = {}
+done: set[str] = set()
 
 
 def forever(do: Callable[[], None]) -> None:
@@ -38,12 +39,20 @@ def listen() -> None:
     server = socket.create_server((FAR, 9000), backlog=64)
     while True:
         s, (source, _) = server.accept()
-        with s:
-            said = json.loads(s.makefile("rb").read())
-        knocks[said["name"]] = said["knocks"]
-        sources.setdefault(said["name"], set()).add(source)
-        if said["what"] == "tried":
-            told[said["name"]] = said["told"]
+        threading.Thread(target=hear, args=(s, source), daemon=True).start()
+
+
+def hear(s: socket.socket, source: str) -> None:
+    with s:
+        said = json.loads(s.makefile("rb").read() or "null")
+    if not said:
+        return
+    name = said["name"]
+    knocks[name] = said["knocks"]
+    sources.setdefault(name, set()).add(source)
+    told[name] = said["told"]
+    if said["what"] == "tried":
+        done.add(name)
 
 
 def udp_socket(port: int = 0) -> socket.socket:
@@ -120,8 +129,8 @@ def main() -> int:
     for name, peer, labels in (("own", "shared", OWN_ADDRESS), ("shared", "own", {})):
         options = ("--known-as", f"eth0={name}", "--egress", f"eth0=deny {FAR}/32 udp 9999")
         ids[name] = start(name, labels, "python3", "-c", code, name, FAR, NARROW, peer, options=options)
-    if not wait_until(lambda: len(told) == 2, 75):
-        return verdict("OTHER TRAFFIC", False, "only heard from", list(told))
+    if not wait_until(lambda: len(done) == 2, 75):
+        return verdict("OTHER TRAFFIC", False, f"all is tried on {done or 'none'} of two; heard so far:", told)
     public = greeted(ids["own"])
     before = dict(knocks["own"])
     answered = knock()

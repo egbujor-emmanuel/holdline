@@ -123,16 +123,23 @@ impl Queue {
     }
 }
 
-/// Removes every queue there is.
-pub fn undo() -> anyhow::Result<()> {
+/// The taps that have a queue on this node, from this agent or one before it.
+pub fn taps() -> anyhow::Result<Vec<u32>> {
+    let mut taps = Vec::new();
     for entry in std::fs::read_dir("/sys/class/net")? {
         let name = entry?.file_name().to_string_lossy().into_owned();
-        let tap = name
-            .strip_prefix("hl")
-            .and_then(|tap| tap.parse::<u32>().ok());
-        if tap.is_some() {
-            run("ip", &["link", "del", &name])?;
-        }
+        taps.extend(
+            name.strip_prefix("hl")
+                .and_then(|tap| tap.parse::<u32>().ok()),
+        );
+    }
+    Ok(taps)
+}
+
+/// Removes every queue there is.
+pub fn undo() -> anyhow::Result<()> {
+    for tap in taps()? {
+        run("ip", &["link", "del", &format!("hl{tap}")])?;
     }
     Ok(())
 }

@@ -40,6 +40,7 @@ def tried(what: str, do: Callable[[], object]) -> None:
         told[what] = do()
     except OSError as error:
         told[what] = f"failed: {errno.errorcode.get(error.errno or 0, error)}"
+    tell("so far")
 
 
 def udp(port: int, size: int, times: int = 5) -> list[object]:
@@ -126,8 +127,11 @@ def answers_to_an_open_flow() -> list[str]:
 
 
 def tell(what: str) -> None:
-    with socket.create_connection((far, 9000), 5) as s:
-        s.sendall(json.dumps({"name": name, "what": what, "told": told, "knocks": knocks}).encode())
+    try:
+        with socket.create_connection((far, 9000), 5) as s:
+            s.sendall(json.dumps({"name": name, "what": what, "told": told, "knocks": knocks}).encode())
+    except OSError:
+        pass  # what is told next has it all again
 
 
 for door in (tcp_door, udp_door):
@@ -142,10 +146,6 @@ tried("narrow link", send_through_narrow_link)
 tried("a name", lambda: bool(socket.gethostbyname("example.com")))
 tried("neighbour", neighbour)
 tried("answers to an open flow", answers_to_an_open_flow)
-tell("tried")
 while True:
+    tell("tried")
     time.sleep(1)
-    try:
-        tell("doors")
-    except OSError:
-        pass

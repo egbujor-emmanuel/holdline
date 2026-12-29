@@ -1,12 +1,13 @@
 //! The cluster's own API: nothing here is guessed from a node.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
+use std::net::Ipv4Addr;
 
 use anyhow::Context;
 use virtax::{Api, ApiKey, Client, Health, Machine, Member};
 
 use crate::takeover;
-use crate::view::{Asking, CARRIED, LABEL, Node, Role};
+use crate::view::{Asking, CARRIED, Given, LABEL, Node, Role};
 
 pub async fn connect(api: &str, key: &str) -> anyhow::Result<Client> {
     let api: Api = api.parse().context("the API's address is not one")?;
@@ -45,14 +46,36 @@ pub fn asking(machines: &[Machine]) -> Vec<Asking> {
                 id: machine.id.to_string(),
                 made: machine.made,
                 address: machine.labels.get(LABEL)?.clone(),
-                private: machine
-                    .shape
-                    .nets()
-                    .find_map(|net| net.address.as_ref()?.parse().ok()),
+                private: private(machine),
                 keep: takeover::is_kept(machine),
                 on: machine.on.as_ref().map(ToString::to_string),
                 carried: machine.labels.contains_key(CARRIED),
             })
         })
         .collect()
+}
+
+/// The machines on the worker `me` that have no address of their own, whether
+/// they ask for one or not, by their private address.
+pub fn plain(
+    machines: &[Machine],
+    given: &BTreeMap<Ipv4Addr, Given>,
+    me: &str,
+) -> BTreeMap<Ipv4Addr, String> {
+    let has: BTreeSet<&str> = given.values().map(|given| given.machine.as_str()).collect();
+    machines
+        .iter()
+        .filter(|machine| machine.on.as_ref().is_some_and(|on| on.to_string() == me))
+        .map(|machine| (private(machine), machine.id.to_string()))
+        .filter_map(|(private, id)| Some((private?, id)))
+        .filter(|(_, id)| !has.contains(id.as_str()))
+        .collect()
+}
+
+/// The address of its first net device that has one.
+fn private(machine: &Machine) -> Option<Ipv4Addr> {
+    machine
+        .shape
+        .nets()
+        .find_map(|net| net.address.as_ref()?.parse().ok())
 }
