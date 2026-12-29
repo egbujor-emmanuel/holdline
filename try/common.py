@@ -249,6 +249,8 @@ class Outside:
             f"{len(flows) - left()} of {len(flows)} connections said more within {end - begin:.1f} s, {len(broken)} are broken,"
             f" longest silence {max((flow.silence(begin, end) for flow in flows), default=0):.2f} s"
         )
+        if broken:
+            say("why they broke:", dict(Counter(flow.wrong or flow.end for flow in broken).most_common(5)))
         return done and not broken
 
     def all_answer(self, machine: str, within: float = 1.0) -> bool:
