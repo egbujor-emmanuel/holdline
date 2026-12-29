@@ -46,13 +46,13 @@ def main() -> int:
     start("noisy", KEPT | {"holdline": NEXT}, "python3", "-c", noisy, FAR, private(lost))
     owners = vx("machine", "capture", lost, "--name", "the owners own")["id"]
     wait_until(lambda: any(p["id"] == owners and p["ready"] for p in points()), 30)
-    before = len(outside.of("own")) == MANY and outside.all_say_more("own", 60)
+    before = len(outside.of("own")) == MANY and outside.all_say_more("own", 90)
     say("connections the neighbour opened past its share:", (packets("worker-0") or {}).get(PAST))
 
     cut_power("worker-0")
     say("worker-0 loses power; the machine that waits for the address runs on worker-1")
     wait_until_dead("worker-0")
-    after = outside.all_say_more("own", 90)
+    after = outside.all_say_more("own", 120)
 
     begin, on_the_disk = time.monotonic(), said_by(first_port, 40)
     say(f"asked for what is on its second disk, it says {on_the_disk!r} after {time.monotonic() - begin:.1f} s")

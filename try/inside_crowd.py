@@ -1,4 +1,5 @@
-"""Runs in the machine: many connections, opened once and never again, each with a number and its echo every second."""
+"""Runs in the machine: many connections, opened once and never again. Each says a number and hears its echo every EVERY
+seconds, each at a moment of its own, as connections do that are held open for long."""
 
 import asyncio
 import os
@@ -7,6 +8,7 @@ import sys
 from pathlib import Path
 
 name, far, many = sys.argv[1], (sys.argv[2], 9000), int(sys.argv[3])
+EVERY = 20  # one machine with one processor is to manage a thousand of them, and with room to spare
 resource.setrlimit(resource.RLIMIT_NOFILE, (many + 64,) * 2)
 with open("/data/was_here", "a") as mark:  # on its second disk
     mark.write("on the disk\n")
@@ -15,11 +17,12 @@ with open("/data/was_here", "a") as mark:  # on its second disk
 async def tick(n: int) -> None:
     answers, s = await asyncio.open_connection(*far)
     s.write(f"tick {name} {n}\n".encode())
+    await asyncio.sleep(EVERY * n / many)
     for i in range(sys.maxsize):
         s.write(b"%d\n" % i)
         if await answers.readline() != b"%d\n" % i:
             sys.exit("a wrong answer")
-        await asyncio.sleep(1)
+        await asyncio.sleep(EVERY)
 
 
 async def read_again(_: asyncio.StreamReader, s: asyncio.StreamWriter) -> None:
