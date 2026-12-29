@@ -57,12 +57,23 @@ class Rescuer:
         return False
 
 
+def is_stopped(machine: str) -> bool:
+    """Gives the order that comes next after the plan in the agent's place: its own two, to stop the machine and to remove
+    it, are a few milliseconds apart, too few to be seen from outside."""
+    try:
+        vx("machine", "stop", machine, "--force")
+    except SystemExit as refused:
+        say("the machine is not stopped:", refused)
+    return any(m["id"] == machine and m["wanted"] != "running" for m in machines())
+
+
 def moment(machine: str) -> Callable[[], bool]:
     """When the agent that carries the machine on is to be killed."""
+    planned = lambda: any(p["labels"].get("holdline-taking") for p in points())  # noqa: E731
     if "planned" in sys.argv:
-        return lambda: any(p["labels"].get("holdline-taking") for p in points())
+        return planned
     if "stopped" in sys.argv:
-        return lambda: any(m["id"] == machine and m["wanted"] != "running" for m in machines())
+        return lambda: planned() and is_stopped(machine)
     return lambda: all(m["id"] != machine for m in machines())
 
 
