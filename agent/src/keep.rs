@@ -169,7 +169,7 @@ async fn keep(client: Client, kept: Kept, tap: u32, queue: Queue, progress: Arc<
         )
         .await;
         let safe = round.elapsed();
-        due = round + APART;
+        due = round + std::env::var("HOLDLINE_APART_MS").ok().and_then(|ms| ms.parse().ok()).map_or(APART, Duration::from_millis);
         noted(&progress, |now| now.safe = Some(round));
         until_done(&kept, "what it sent is not let go", async || {
             block_in_place(|| queue.let_go())

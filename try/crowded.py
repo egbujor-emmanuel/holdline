@@ -7,7 +7,7 @@ import sys
 import time
 
 from common import (
-    FAR, HERE, KEPT, OWN, STARTS, Outside, cut_power, log_of, packets, points, private, said_by, say, start, verdict, vx, wait_until,
+    FAR, HERE, KEPT, OWN, STARTS, Outside, cut_power, log_of, on, packets, points, private, said_by, say, start, verdict, vx, wait_until,
     wait_until_dead, words_of,
 )
 
@@ -26,7 +26,21 @@ def disks() -> list[dict]:
     return vx("disk", "list")["disks"]
 
 
+THREADS = "sudo sh -c 'for t in /proc/[0-9]*/task/*; do grep -q virtax-cpu $t/comm 2>/dev/null && echo $(echo $t | cut -d/ -f3) $(sed \"s/.*) //\" $t/stat | cut -d\" \" -f12,13,41); done; head -1 /proc/stat'"
+
+
+def watch(outside, node, seconds) -> None:
+    """The processors of the node's machines (process, user, system, guest ticks) and what was exchanged, every five seconds."""
+    for _ in range(seconds // 5):
+        n, t = sum(len(f.at) for f in outside.of("own")), time.monotonic(); time.sleep(5)
+        say("exchanges a second", round((sum(len(f.at) for f in outside.of("own")) - n) / (time.monotonic() - t)), "|", on(node, THREADS).replace("\n", " ; "))
+
+
 def main() -> int:
+    apart = sys.argv[1]
+    for node in ("worker-0", "worker-1"):
+        say(on(node, f"sudo mkdir -p /etc/systemd/system/holdline.service.d; printf '[Service]\\nEnvironment=HOLDLINE_APART_MS={apart}\\n' | sudo tee /etc/systemd/system/holdline.service.d/apart.conf; sudo systemctl daemon-reload; sudo systemctl restart holdline"))
+    time.sleep(5)
     outside = Outside()
     second = vx("disk", "create", "1G", "--name", "trial-second")["id"]
     vx("disk", "wait", second)
@@ -49,6 +63,9 @@ def main() -> int:
     before = len(outside.of("own")) == MANY and outside.all_say_more("own", 90)
     say("connections the neighbour opened past its share:", (packets("worker-0") or {}).get(PAST))
 
+    watch(outside, "worker-0", 30)
+    say("rounds\n" + on("worker-0", "sudo journalctl -u holdline -o cat --no-pager --since -40s | grep -E 'a round|WARN|ERROR' | tail -40"))
+    say({k: v for k, v in (packets("worker-0") or {}).items() if v})
     cut_power("worker-0")
     say("worker-0 loses power; the machine that waits for the address runs on worker-1")
     wait_until_dead("worker-0")
@@ -76,7 +93,7 @@ def main() -> int:
         say("ok " if good else "BAD", what)
     if not after:
         say(f"the copy is {copy['phase']}, and says:\n{words_of(copy['id'])}")
-    say("the agent on worker-1 says:\n" + log_of("worker-1", 90))
+    say("the agent on worker-1 says:\n" + on("worker-1", "sudo journalctl -u holdline -o cat --no-pager --since -300s | grep -vE 'a round|not kept on that worker yet' | tail -60; sudo journalctl -u holdline -o cat --no-pager --since -120s | grep 'a round' | head -50"))
     return verdict("CROWDED", all(checks.values()))
 
 
