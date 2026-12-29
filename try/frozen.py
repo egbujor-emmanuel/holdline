@@ -1,6 +1,7 @@
 """Not a trial for main: does a machine that is moved and copied over and over ever stand still for good?
 
 `kept`: Holdline keeps it and takes the points. `alone`: Holdline is off, and the points are taken here, one after another.
+`quiet`: as `kept`, but the machine takes back that it wants to be told of each point by a non-maskable interrupt.
 Every answer is asked for from outside at the machine's own public port. If none comes for 20 s, everything the server can say
 of the machine is written down.
 """
@@ -63,18 +64,22 @@ def look(machine: str, port: dict) -> None:
 
 
 def main() -> int:
-    kept = sys.argv[1:] == ["kept"]
+    kept, quietly = sys.argv[1] != "alone", sys.argv[1] == "quiet"
     Outside()  # what it downloads from
     code = (HERE / "inside.py").read_text()
     again = "def forever(what, n):\n    while True:\n        try:\n            what(n)\n        except OSError:\n            pass\n        time.sleep(0.2)\n\n\nthreading.Thread(target=greet"
     code = code.replace("s.settimeout(None)", "s.settimeout(6)").replace("threading.Thread(target=greet", again, 1)
     code = code.replace("target=tick, args=(n,)", "target=forever, args=(tick, n)").replace("target=load, args=(n,)", "target=forever, args=(load, n)")
+    if quietly:  # `knows` in virtax's page (worker/vmm/src/vm/comeback.rs), which its module sets once as it loads
+        code = "import mmap, os, struct\nm = mmap.mmap(os.open('/dev/mem', os.O_RDWR | os.O_SYNC), 4096, offset=0xd0000)\nprint('PAGE', m[:12], struct.unpack_from('<I', m, 96), flush=True)\nstruct.pack_into('<I', m, 96, 0)\nprint('PAGE now', struct.unpack_from('<I', m, 96), flush=True)\n" + code
     machine = start("own", KEPT if kept else {}, "python3", "-c", code, "own", FAR)
     watch_console(machine, "/tmp/kernel")
     port = vx("port", "allocate", "ports", "tcp", "--to", f"{machine}:eth0:8000")
     if not wait_until(lambda: said_by(port, 3) == "own", 90):
         say("it never answered")
         return 1
+    said = subprocess.run(["timeout", "15", "vx", "machine", "logs", machine, "--tail", "10"], env=_env, capture_output=True, text=True)
+    say("it says:", said.stdout, said.stderr)
     ended, count = threading.Event(), [0]
     if not kept:
         threading.Thread(target=points_over_and_over, args=(machine, ended, count), daemon=True).start()
