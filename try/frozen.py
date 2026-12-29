@@ -2,6 +2,7 @@
 
 `kept`: Holdline keeps it and takes the points. `alone`: Holdline is off, and the points are taken here, one after another.
 `memory`: Holdline is off, no points, only moves, one soon after another, and `witness.c` runs in the machine.
+`kept-memory`: as `memory`, but with Holdline and its points. `kept-traced`: as `kept`, recorded as in `traced`.
 `traced`: as `memory`, and each entry into the machine is recorded, the last before a move and the first after it.
 `quiet`: as `kept`, but the machine takes back that it wants to be told of each point by a non-maskable interrupt.
 Every answer is asked for from outside at the machine's own public port. If none comes for 20 s, everything the server can say
@@ -73,7 +74,7 @@ def look(machine: str, port: dict) -> None:
 
 
 def main() -> int:
-    traced, memory = sys.argv[1] == "traced", sys.argv[1] in ("memory", "traced")
+    traced, memory = "traced" in sys.argv[1], sys.argv[1] in ("memory", "traced", "kept-memory")
     kept, quietly = sys.argv[1] not in ("alone", "memory", "traced"), sys.argv[1] == "quiet"
     Outside()  # what it downloads from
     code = (HERE / "inside.py").read_text()
