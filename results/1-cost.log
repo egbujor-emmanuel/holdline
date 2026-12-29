@@ -1,18 +1,18 @@
-  15.12 12 of 12 connections open, from own, shared
-  38.12 own     an answer takes: median 427, p90 833, p99 1321 ms of 131; downloads: 0.92 MB/s of the 1.31 the far side offers
-  38.12 shared  an answer takes: median 3, p90 8, p99 21 ms of 1476; downloads: 1.30 MB/s of the 1.31 the far side offers
-  39.18 on worker-0:
+  16.75 12 of 12 connections open, from own, shared
+  39.75 own     an answer takes: median 1249, p90 1569, p99 1604 ms of 56; downloads: 0.48 MB/s of the 1.31 the far side offers
+  39.75 shared  an answer takes: median 1, p90 5, p99 17 ms of 1519; downloads: 1.30 MB/s of the 1.31 the far side offers
+  41.55 on worker-0:
 ADDRESS       MACHINE                   ON        CARRIED BY  OUTLIVES ITS SERVER
-203.0.113.50  mch_51e81c2d48c65ac529b6  worker-0  ingress-0   yes, safe 0.6 s ago
+203.0.113.50  mch_f421819c41d95a87627a  worker-0  ingress-0   yes, safe 0.8 s ago
 
-       90274  left the machine
+        3109  left the machine
            0  sent to the outside
            0  arrived from the outside
-      254265  given to the machine
+        4635  given to the machine
            0  sent on to where the machine moved
            0  ARP answered
-        3221  held until a point is safe
-        3149  let go
+        3374  held until a point is safe
+        3109  let go
            0  kept for a machine that is away
            0  opened a connection past its share, which a takeover will not know
            0  dropped: machine has no address of its own
@@ -24,6 +24,6 @@ ADDRESS       MACHINE                   ON        CARRIED BY  OUTLIVES ITS SERVE
            0  dropped: could not be rewritten
            0  dropped: too many wait already
            0  dropped: came for a machine that has no address of its own here
-           5  dropped: the host's own, and not IPv4
+           6  dropped: the host's own, and not IPv4
 
- 104.37 work without a pause on 4 MiB: kept 1360, stock 4251 thousand writes/s: 32%
+ 109.11 work without a pause on 4 MiB: kept 1749, stock 4460 thousand writes/s: 39%

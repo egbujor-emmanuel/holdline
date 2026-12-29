@@ -1,18 +1,18 @@
-  18.33 12 of 12 connections open, from own, shared
-  25.33 before                                       own     6 of 6 connections go on, longest silence  1.44 s (tick 0.81, load 1.44), seen from 203.0.113.50
-  25.33 before                                       shared  6 of 6 connections go on, longest silence  0.08 s (tick 0.08, load 0.06), seen from 10.77.0.20
-  25.34 worker-0 loses power, with both machines on it
-  46.61 the cluster says worker-0 is dead
-  50.81 from the cut until all answer again          own     6 of 6 connections go on, longest silence 25.18 s (tick 23.91, load 25.18), seen from 203.0.113.50
-  50.81 from the cut until all answer again          shared  0 of 6 connections go on, longest silence 25.48 s (tick 25.48, load 25.11), seen from 10.77.0.20
-  52.85 the ingress nodes kept 5408 and 0 packets for own while it was away
-  58.85 after it                                     own     6 of 6 connections go on, longest silence  0.67 s (tick 0.57, load 0.67), seen from 203.0.113.50
-  58.85 after it                                     shared  0 of 6 connections go on, longest silence  6.00 s (tick 6.00, load 6.00), seen from 10.77.0.20
-  60.15 the agent on worker-1 says:
-2026-12-29T13:00:30.120548Z  INFO holdline::node: is carried by address=203.0.113.50 carrier="ingress-0"
-2026-12-29T13:01:16.609008Z  INFO holdline::takeover: its server is lost: carrying it on machine=mch_d8484dd7b4da5d43b613 from=worker-0
-2026-12-29T13:01:17.440346Z  INFO holdline::node: came here with its connections machine=mch_584bc3cd2ade951b470b flows=6
-2026-12-29T13:01:17.453673Z  INFO holdline::takeover: carried on machine=mch_d8484dd7b4da5d43b613 as_=mch_584bc3cd2ade951b470b on=worker-1
-2026-12-29T13:01:18.090384Z  INFO holdline::keep: is kept: a point of it is safe machine=mch_584bc3cd2ade951b470b address=10.96.0.2
+  18.72 12 of 12 connections open, from own, shared
+  25.72 before                                       own     6 of 6 connections go on, longest silence  2.77 s (tick 1.63, load 2.77), seen from 203.0.113.50
+  25.72 before                                       shared  6 of 6 connections go on, longest silence  0.07 s (tick 0.07, load 0.05), seen from 10.77.0.20
+  25.73 worker-0 loses power, with both machines on it
+  47.10 the cluster says worker-0 is dead
+  50.11 from the cut until all answer again          own     6 of 6 connections go on, longest silence 24.33 s (tick 22.92, load 24.33), seen from 203.0.113.50
+  50.11 from the cut until all answer again          shared  0 of 6 connections go on, longest silence 24.38 s (tick 24.38, load 24.02), seen from 10.77.0.20
+  52.10 the ingress nodes kept 5109 and 23 packets for own while it was away
+  58.10 after it                                     own     6 of 6 connections go on, longest silence  0.82 s (tick 0.82, load 0.55), seen from 203.0.113.50
+  58.10 after it                                     shared  0 of 6 connections go on, longest silence  6.00 s (tick 6.00, load 6.00), seen from 10.77.0.20
+  59.52 the agent on worker-1 says:
+2026-12-29T13:50:36.370344Z  INFO holdline::node: is carried by address=203.0.113.50 carrier="ingress-0"
+2026-12-29T13:51:22.782624Z  INFO holdline::takeover: its server is lost: carrying it on machine=mch_b8c2827d100745c23487 from=worker-0
+2026-12-29T13:51:23.176499Z  INFO holdline::node: came here with its connections machine=mch_dbcccee292b31cda60a0 flows=7
+2026-12-29T13:51:23.193818Z  INFO holdline::takeover: carried on machine=mch_b8c2827d100745c23487 as_=mch_dbcccee292b31cda60a0 on=worker-1
+2026-12-29T13:51:23.709297Z  INFO holdline::keep: is kept: a point of it is safe machine=mch_dbcccee292b31cda60a0 address=10.96.0.2
 
-  60.15 SERVER LOST PASSED own held: True; virtax as it is broke: True
+  59.53 SERVER LOST PASSED own held: True; virtax as it is broke: True

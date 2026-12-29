@@ -1,6 +1,6 @@
-  12.37 shared is seen from 10.77.0.20
-  12.57 own is seen from 203.0.113.50
-  82.62 trips median, us own    379   shared    272   own/shared 1.39   (own [409, 379, 376, 375, 384]   shared [258, 296, 259, 272, 289])
-  82.62 trips p99, us    own   1147   shared    753   own/shared 1.52   (own [1147, 1121, 1233, 1073, 1257]   shared [691, 753, 4008, 812, 627])
-  82.62 down  Mbit/s     own   2392   shared   4735   own/shared 0.51   (own [1546, 2697, 2242, 2392, 2486]   shared [4735, 4600, 4940, 5540, 4367])
-  82.62 up    Mbit/s     own   1945   shared   9200   own/shared 0.21   (own [2233, 2230, 1939, 1945, 1863]   shared [8949, 11167, 9200, 10389, 6507])
+  14.31 shared is seen from 10.77.0.20
+  14.33 own is seen from 203.0.113.50
+  83.98 trips median, us own    362   shared    261   own/shared 1.39   (own [372, 442, 330, 362, 342]   shared [244, 270, 261, 261, 285])
+  83.98 trips p99, us    own   1123   shared    764   own/shared 1.47   (own [1177, 1233, 830, 1004, 1123]   shared [764, 711, 730, 819, 964])
+  83.98 down  Mbit/s     own   2456   shared   4278   own/shared 0.57   (own [2199, 2456, 2698, 2354, 2635]   shared [4278, 4702, 3915, 4474, 3932])
+  83.98 up    Mbit/s     own   2257   shared   9346   own/shared 0.24   (own [2360, 2280, 2257, 2229, 2040]   shared [9612, 8133, 6084, 9346, 10333])

@@ -1,23 +1,23 @@
 ADDRESS       MACHINE                   ON        CARRIED BY  OUTLIVES ITS SERVER
-203.0.113.50  mch_0cebb8da1d752a577904  worker-0  ingress-0   yes, safe 0.4 s ago
+203.0.113.50  mch_f0910f0182db82ad2ed3  worker-0  ingress-0   yes, safe 0.4 s ago
 
-       90946  left the machine
+       21311  left the machine
            0  sent to the outside
            0  arrived from the outside
-      255330  given to the machine
+       36315  given to the machine
            0  sent on to where the machine moved
            0  ARP answered
-        3997  held until a point is safe
-        3821  let go
+       17850  held until a point is safe
+       16655  let go
            0  kept for a machine that is away
            0  opened a connection past its share, which a takeover will not know
            0  dropped: machine has no address of its own
            0  dropped: no ingress node carries the address
-          31  dropped: the machine did not ask for it
-          14  dropped: the machine runs nowhere
+         129  dropped: the machine did not ask for it
+          13  dropped: the machine runs nowhere
            0  dropped: not from a node of the cluster
            0  dropped: no route out
            0  dropped: could not be rewritten
            0  dropped: too many wait already
-           0  dropped: came for a machine that has no address of its own here
-           6  dropped: the host's own, and not IPv4
+           6  dropped: came for a machine that has no address of its own here
+           7  dropped: the host's own, and not IPv4
