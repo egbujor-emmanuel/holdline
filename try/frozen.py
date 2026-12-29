@@ -2,6 +2,7 @@
 
 `kept`: Holdline keeps it and takes the points. `alone`: Holdline is off, and the points are taken here, one after another.
 `memory`: Holdline is off, no points, only moves, one soon after another, and `witness.c` runs in the machine.
+`traced`: as `memory`, and each entry into the machine is recorded, the last before a move and the first after it.
 `quiet`: as `kept`, but the machine takes back that it wants to be told of each point by a non-maskable interrupt.
 Every answer is asked for from outside at the machine's own public port. If none comes for 20 s, everything the server can say
 of the machine is written down.
@@ -28,6 +29,11 @@ for p in $(pgrep -x virtax-vmm); do
 done
 echo "-- trace"; cd /sys/kernel/tracing; echo > trace; echo 1 > events/kvm/enable; sleep 1; echo 0 > events/kvm/enable; grep -v "^#" trace | cut -c1-220 | tail -120
 echo "-- queues"; tc -s qdisc | tail -40; echo "-- kernel"; dmesg | tail -40; grep -m1 "model name" /proc/cpuinfo; uname -r'"""
+
+
+TRACE = r"""sudo sh -c 'cd /sys/kernel/tracing; echo 0 > tracing_on; echo %d > options/overwrite; echo 20000 > buffer_size_kb
+echo > trace; for e in kvm_entry kvm_exit kvm_inj_virq kvm_nested_vmexit_inject kvm_apic_accept_irq; do [ ! -d events/kvm/$e ] || echo 1 > events/kvm/$e/enable; done; echo 1 > tracing_on'"""
+TRACED = "sudo sh -c 'cd /sys/kernel/tracing; echo 0 > tracing_on; grep -v ^# trace | cut -c1-230 | %s'"
 
 
 def quiet(*words):
@@ -67,8 +73,8 @@ def look(machine: str, port: dict) -> None:
 
 
 def main() -> int:
-    memory = sys.argv[1] == "memory"
-    kept, quietly = sys.argv[1] not in ("alone", "memory"), sys.argv[1] == "quiet"
+    traced, memory = sys.argv[1] == "traced", sys.argv[1] in ("memory", "traced")
+    kept, quietly = sys.argv[1] not in ("alone", "memory", "traced"), sys.argv[1] == "quiet"
     Outside()  # what it downloads from
     code = (HERE / "inside.py").read_text()
     again = "def forever(what, n):\n    while True:\n        try:\n            what(n)\n        except OSError:\n            pass\n        time.sleep(0.2)\n\n\nthreading.Thread(target=greet"
@@ -100,6 +106,9 @@ def main() -> int:
     while time.monotonic() < until:
         here = vx("machine", "get", machine)["on"]
         to = "worker-1" if here == "worker-0" else "worker-0"
+        if traced:  # the old server keeps the newest of what it sees, the new one the oldest
+            on(here, TRACE % 1)
+            on(to, TRACE % 0)
         if quiet("machine", "move", machine, "--to", to, "--wait") is None:
             time.sleep(5)
             continue
@@ -117,6 +126,9 @@ def main() -> int:
             if not wait_until(lambda: said_by(port, 3) == "own", 20):
                 ended.set()
                 say(f"after {moves} moves and {count[0]} points it does not answer any more, {begin - since:.1f} s after the move to {to}")
+                if traced:
+                    say(f"the last {here} saw of it:\n" + on(here, TRACED % "tail -150"))
+                    say(f"the first {to} saw of it:\n" + on(to, TRACED % "head -400"))
                 look(machine, port)
                 say(f"FROZEN {sys.argv[1]} FAILED: {moves} moves")
                 return 1
@@ -135,7 +147,7 @@ def main() -> int:
     if memory:
         seen = [line for line in told if "SAW" in line]
         say("the last it said:", *sorted(line for line in told if "at round" in line)[-1:])
-        say(f"FROZEN memory {'FAILED' if seen else 'PASSED'}: {moves} moves, {len(seen)} times the memory was not what the processor left")
+        say(f"FROZEN {sys.argv[1]} {'FAILED' if seen else 'PASSED'}: {moves} moves, {len(seen)} times the memory was not what the processor left")
         return 1 if seen else 0
     say(f"FROZEN {sys.argv[1]} PASSED: {moves} moves, {count[0]} points, never still for 20 s, the longest wait {worst:.1f} s")
     return 0
