@@ -23,6 +23,7 @@ holdline() { # up|down
 }
 build() { (cd "$root" && cargo build --release --locked); }
 trial() { # name [word]
+  echo "on $(grep -m1 "model name" /proc/cpuinfo | cut -d: -f2- | xargs), Linux $(uname -r)"
   bash "$here/cluster/clean.sh" && python3 -u "$here/$1.py" "${@:2}"
 }
 all() {
