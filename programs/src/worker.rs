@@ -9,7 +9,7 @@ use crate::{dropped, maps, wrap};
 
 pub fn leave(ctx: &TcContext) -> i32 {
     let (Some(packet), Some(config)) = (Packet::read(ctx), maps::config()) else {
-        return dropped(count::NOT_OWNED);
+        return dropped(count::NOT_IPV4);
     };
     let Some(owned) = maps::owned(packet.ip.source) else {
         return dropped(count::NOT_OWNED);
@@ -44,7 +44,7 @@ pub fn enter(ctx: &TcContext) -> i32 {
     };
     let machine = packet.ip.destination;
     if maps::owned(machine).is_none() {
-        return dropped(count::NOT_OWNED);
+        return dropped(count::NOT_HERE);
     }
     let Some(net) = maps::net(machine) else {
         return dropped(count::NOWHERE);

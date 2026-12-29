@@ -10,7 +10,7 @@ use anyhow::{Context, bail};
 use aya::maps::{Array, HashMap, Map, MapData, MapError, MapInfo, MapType, PerCpuArray};
 use aya::programs::links::{FdLink, LinkOrder, PinnedLink};
 use aya::programs::tc::{SchedClassifier, SchedClassifierLink, TcAttach, TcAttachType};
-use aya::{Ebpf, EbpfLoader, Pod};
+use aya::{Ebpf, EbpfError, EbpfLoader, Pod};
 use holdline_maps::{Held, Node, Owned, PINS, Talk, count, name};
 use virtax_network_maps::{self as theirs, FlowKey, Left, names};
 
@@ -128,8 +128,7 @@ impl Programs {
         for (map, path) in &paths {
             loader.map_pin_path(map, path.as_path());
         }
-        let ebpf = loader
-            .load(OBJECT)
+        let ebpf = loaded(&mut loader, ours)
             .context("the programs do not load over the maps of this virtax")?;
         Ok(Self { ebpf, role, over })
     }
@@ -387,6 +386,24 @@ impl Programs {
         }
         Ok(tied.len())
     }
+}
+
+/// Loads the programs. A map of our own that another version of Holdline has left
+/// at `ours`, laid out otherwise, is made anew: what it held is written there
+/// again within a round, and until then a kept machine is silent.
+pub fn loaded(loader: &mut EbpfLoader<'_>, ours: &Path) -> anyhow::Result<Ebpf> {
+    for _ in OURS {
+        match loader.load(OBJECT) {
+            Err(EbpfError::MapError(MapError::IncompatiblePinnedMap { name, .. }))
+                if OURS.contains(&name.as_str()) =>
+            {
+                tracing::info!(map = %name, "is of another version of Holdline: it is made anew");
+                std::fs::remove_file(ours.join(&name))?;
+            }
+            done => return Ok(done?),
+        }
+    }
+    Ok(loader.load(OBJECT)?)
 }
 
 /// A pinned map, for a look at all of it beside the agent's rounds.

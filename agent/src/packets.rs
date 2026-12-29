@@ -12,7 +12,7 @@ use virtax_network_maps::{
     Block, Config, FlowKey, MOST_BLOCKS, MOST_NAME_SERVERS, Net, PortKey, Public, names, place,
 };
 
-use crate::programs::{OBJECT, OURS};
+use crate::programs::{OBJECT, OURS, loaded};
 
 const PUBLIC: [u8; 4] = [203, 0, 113, 50];
 const PRIVATE: [u8; 4] = [10, 96, 0, 2];
@@ -66,11 +66,17 @@ impl Bench {
             .chain(theirs)
             .map(|map| (map, pins.0.join(map)))
             .collect();
-        let mut loader = EbpfLoader::new();
-        for (map, path) in &paths {
-            loader.map_pin_path(map, path.as_path());
-        }
-        let ebpf = loader.load(OBJECT).expect("the programs, as root");
+        let pinned = || {
+            let mut loader = EbpfLoader::new();
+            for (map, path) in &paths {
+                loader.map_pin_path(map, path.as_path());
+            }
+            loader
+        };
+        // An earlier version had fewer counts.
+        let earlier = pinned().map_max_entries(name::COUNTS, 3).load(OBJECT);
+        drop(earlier.expect("the programs, as root"));
+        let ebpf = loaded(&mut pinned(), &pins.0).expect("the programs over the maps left there");
         let mut bench = Self { ebpf, _pins: pins };
         let config = Config {
             gateway: [10, 96, 0, 1],
@@ -317,6 +323,13 @@ fn what_a_machine_sends_leaves_only_under_an_address_that_a_node_carries() {
     let sent = framed(&segment((PRIVATE, 45_678), (FAR, 443), TCP, ACK));
     assert_eq!(bench.run("leave", &sent).0, SHOT);
     assert_eq!(bench.counted(count::NOT_OWNED), 1);
+    let other = [&[0; 12][..], &[0x86, 0xdd], &[0; 60]].concat();
+    assert_eq!(bench.run("leave", &other).0, SHOT);
+    assert_eq!(
+        bench.counted(count::NOT_OWNED),
+        1,
+        "that was none of the machines'"
+    );
     let owned = |carrier| Owned {
         public: PUBLIC,
         carrier,

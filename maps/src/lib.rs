@@ -124,7 +124,9 @@ pub mod count {
     pub const NO_ROUTE: u32 = 15;
     pub const BROKEN: u32 = 16;
     pub const TOO_MANY: u32 = 17;
-    pub const MOST: u32 = 18;
+    pub const NOT_HERE: u32 = 18;
+    pub const NOT_IPV4: u32 = 19;
+    pub const MOST: u32 = 20;
 
     pub const NAMES: [&str; MOST as usize] = [
         "left the machine",
@@ -145,6 +147,8 @@ pub mod count {
         "dropped: no route out",
         "dropped: could not be rewritten",
         "dropped: too many wait already",
+        "dropped: came for a machine that has no address of its own here",
+        "dropped: the host's own, and not IPv4",
     ];
 }
 
