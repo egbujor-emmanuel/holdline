@@ -4,7 +4,7 @@ use aya_ebpf::programs::TcContext;
 use holdline_maps::{count, kind};
 use virtax_network_maps::{hardware, host, place};
 
-use crate::packet::{self, Packet};
+use crate::packet::{self, ICMP, Packet};
 use crate::{dropped, maps, wrap};
 
 pub fn leave(ctx: &TcContext) -> i32 {
@@ -16,6 +16,9 @@ pub fn leave(ctx: &TcContext) -> i32 {
     };
     if owned.carrier == [0; 4] {
         return dropped(count::NO_CARRIER);
+    }
+    if let Some(ping) = packet.ping(ctx) {
+        maps::asks(&ping);
     }
     // The mark led the packet here. Left on, it would lead the wrapped packet
     // here as well, in place of to the node it is for.
@@ -56,6 +59,11 @@ pub fn enter(ctx: &TcContext) -> i32 {
     if !asked_for(ctx, &packet) {
         return dropped(count::NOT_ASKED_FOR);
     }
+    if packet.is_the_last(ctx)
+        && let Some(ports) = packet.ports(ctx)
+    {
+        maps::is_told_all(&packet.flow_to(&ports));
+    }
     if ctx.store(0, &hardware(machine), 0).is_err()
         || ctx.store(6, &hardware(config.gateway), 0).is_err()
     {
@@ -67,16 +75,39 @@ pub fn enter(ctx: &TcContext) -> i32 {
 }
 
 /// Whether the machine has asked for this: it belongs to a flow the machine
-/// opened, or is an answer to its ping or an error about what it sent. A
-/// later piece of a cut packet is of no use without its first, judged here.
+/// opened, answers its ping, is an error about something it sent, or is a later
+/// piece of a packet of these.
 fn asked_for(ctx: &TcContext, packet: &Packet) -> bool {
     if packet.is_piece() {
-        return true;
+        return maps::was_asked(&packet.piece());
     }
-    if let Some(message) = packet.message(ctx) {
-        return message == 0 || packet::is_error(message);
+    let asked = match packet.message(ctx) {
+        Some(packet::ECHO_REPLY) => packet
+            .answered_ping(ctx)
+            .is_some_and(|ping| maps::was_asked(&ping)),
+        Some(message) if packet::is_error(message) => is_about_its_own(ctx, packet),
+        Some(_) => false,
+        None => packet
+            .ports(ctx)
+            .is_some_and(|ports| maps::opened(&packet.flow_to(&ports))),
+    };
+    if asked && packet.has_more() {
+        maps::asks(&packet.piece());
     }
-    packet
-        .ports(ctx)
-        .is_some_and(|ports| maps::opened(&packet.flow_to(&ports)))
+    asked
+}
+
+/// Whether an ICMP error quotes a packet that its receiver has sent.
+fn is_about_its_own(ctx: &TcContext, error: &Packet) -> bool {
+    let Some(sent) = error.quoted(ctx) else {
+        return false;
+    };
+    if sent.ip.source != error.ip.destination || sent.is_piece() {
+        return false;
+    }
+    if sent.ip.protocol == ICMP {
+        return sent.ping(ctx).is_some_and(|ping| maps::was_asked(&ping));
+    }
+    sent.ports(ctx)
+        .is_some_and(|ports| maps::opened(&sent.flow_from(&ports)))
 }

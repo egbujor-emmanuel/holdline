@@ -57,6 +57,6 @@ C
 install -d -m 700 /root/.ssh; include="Include /var/lib/rig/ssh_config"
 grep -qsxF "$include" /root/.ssh/config || { printf '%s\n' "$include" | cat - /root/.ssh/config 2>/dev/null > /root/.ssh/config.new || true; mv /root/.ssh/config.new /root/.ssh/config; }
 ../virtax-install up cluster.toml
-echo "export VIRTAX_API=10.77.0.10 VIRTAX_API_KEY=$(cat .virtax-state/api-key)" > ../vx.env; chmod 600 ../vx.env; . ../vx.env
+(umask 077; echo "export VIRTAX_API=10.77.0.10 VIRTAX_API_KEY=$(cat .virtax-state/api-key)" > ../vx.env); . ../vx.env
 [ -n "$(vx --json network list | jq '.networks[] | select(.name == "web")')" ] || vx network create --name web
 [ -n "$(vx --json disk list | jq '.disks[] | select(.name == "python")')" ] || vx disk from-image docker.io/library/python:3.12-alpine --name python

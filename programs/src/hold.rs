@@ -31,13 +31,27 @@ pub fn hold(ctx: &TcContext) -> i32 {
     };
     // The rest, such as ARP, is between the machine and virtax's own
     // programs, which answer it alike on every worker.
-    if Packet::read(ctx).is_none() {
+    let Some(packet) = Packet::read(ctx) else {
         return TCX_NEXT;
-    }
+    };
+    note(ctx, &packet);
     maps::counted(count::HELD);
     maps::waits(queue);
     // SAFETY: bpf_redirect only records where the packet goes once the program returns.
     unsafe { bpf_redirect(queue, 0) as i32 }
+}
+
+/// Notes which connection this is of, for the other nodes to know before the
+/// first of it has left. An answer to one that came from the outside is not
+/// noted; of UDP that cannot be told here, and the agent asks virtax's record.
+fn note(ctx: &TcContext, packet: &Packet) {
+    let Some(ports) = packet.ports(ctx) else {
+        return;
+    };
+    let flow = packet.flow_from(&ports);
+    if packet.opens(ctx) || (!maps::says(&flow, packet.ends(ctx)) && packet.is_udp()) {
+        maps::opens(&flow);
+    }
 }
 
 pub fn let_go(ctx: &TcContext) -> i32 {

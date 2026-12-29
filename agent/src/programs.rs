@@ -3,16 +3,17 @@
 use std::io::ErrorKind;
 use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use anyhow::{Context, bail};
 use aya::maps::{Array, HashMap, Map, MapData, MapError, MapInfo, PerCpuArray};
 use aya::programs::links::{FdLink, LinkOrder, PinnedLink};
 use aya::programs::tc::{SchedClassifier, SchedClassifierLink, TcAttach, TcAttachType};
 use aya::{Ebpf, EbpfLoader, Pod};
-use holdline_maps::{Held, Node, Owned, PINS, count, name};
+use holdline_maps::{Held, Node, Owned, PINS, Talk, count, name};
 use virtax_network_maps::{self as theirs, FlowKey, Left, names};
 
+use crate::flows::{self, Looked};
 use crate::queue::Queue;
 use crate::view::Role;
 
@@ -23,14 +24,20 @@ const TUNNEL: &str = "virtax-net-tun";
 const EVERYWHERE: [&str; 3] = [names::CONFIG, names::NETS, names::UNDERLAYS];
 const ON_A_WORKER: [&str; 2] = [names::OPENED, names::LEFT];
 const ON_AN_INGRESS: [&str; 1] = [names::PUBLIC];
-const OURS: [&str; 6] = [
+/// Those of our own that only a worker fills.
+const A_WORKERS_OWN: [&str; 2] = [name::TALKS, name::ASKED];
+const OURS: [&str; 8] = [
     name::MACHINES,
     name::ADDRESSES,
     name::JOINED,
     name::WAITED,
     name::NODE,
     name::COUNTS,
+    name::TALKS,
+    name::ASKED,
 ];
+/// Has an entry inserted only where there is none yet.
+const NEW: u64 = 1;
 
 pub struct Programs {
     ebpf: Ebpf,
@@ -99,6 +106,11 @@ impl Programs {
             }
             loader.map_max_entries(map, 1);
             paths.push((*map, path));
+        }
+        if role == Role::Ingress {
+            for map in A_WORKERS_OWN {
+                loader.map_max_entries(map, 1);
+            }
         }
         for (map, path) in &paths {
             loader.map_pin_path(map, path.as_path());
@@ -226,14 +238,27 @@ impl Programs {
         unless_gone(self.hash::<u32, u64>(name::WAITED)?.remove(&queue.into))
     }
 
-    /// The connections `machine` has opened, as virtax notes them.
-    pub fn opened(&mut self, machine: Ipv4Addr) -> anyhow::Result<Vec<FlowKey>> {
-        Ok(self
-            .hash::<FlowKey, u64>(names::OPENED)?
-            .keys()
-            .filter_map(Result::ok)
-            .filter(|flow| flow.machine == machine.octets())
-            .collect())
+    /// Has what comes out of the queue for machines that are away go the way of
+    /// what comes from the outside.
+    pub fn bring_again(&mut self, queue: &Queue) -> anyhow::Result<()> {
+        self.hook("again", queue.out, TcAttachType::Ingress, "link_again")
+    }
+
+    /// Notes connections that were open before their machine was held here.
+    pub fn note_talks(&mut self, flows: &[FlowKey]) -> anyhow::Result<()> {
+        let mut talks = self.hash::<FlowKey, Talk>(name::TALKS)?;
+        let talk = Talk {
+            last: monotonic(),
+            ..Talk::default()
+        };
+        for flow in flows {
+            match talks.insert(flow, &talk, NEW) {
+                Err(MapError::SyscallError(error))
+                    if error.io_error.kind() == ErrorKind::AlreadyExists => {}
+                noted => noted?,
+            }
+        }
+        Ok(())
     }
 
     /// Notes connections as opened by a machine that opened them elsewhere.
@@ -298,6 +323,38 @@ impl Programs {
         }
         Ok(tied.len())
     }
+}
+
+/// A pinned map, for a look at all of it beside the agent's rounds.
+fn pinned<K: Pod, V: Pod>(directory: &str, map: &str) -> anyhow::Result<HashMap<MapData, K, V>> {
+    let path = Path::new(directory).join(map);
+    let data = MapData::from_pin(&path)
+        .with_context(|| format!("there is no map at {}", path.display()))?;
+    Ok(HashMap::try_from(Map::LruHashMap(data))?)
+}
+
+/// The connections `machine` has opened, as virtax notes them. It is a look at
+/// those of every machine here, and may take a while.
+pub fn opened_by(machine: Ipv4Addr) -> anyhow::Result<Vec<FlowKey>> {
+    let opened = pinned::<FlowKey, u64>(theirs::PIN_DIRECTORY, names::OPENED)?;
+    Ok(opened
+        .keys()
+        .filter_map(Result::ok)
+        .filter(|flow| flow.machine == machine.octets())
+        .collect())
+}
+
+/// The connections of the machines kept here, and forgets those that ended.
+pub fn look_at_talks() -> anyhow::Result<Looked> {
+    let at = Instant::now();
+    let mut talks = pinned::<FlowKey, Talk>(PINS, name::TALKS)?;
+    let opened = pinned::<FlowKey, u64>(theirs::PIN_DIRECTORY, names::OPENED)?;
+    let all = talks.iter().filter_map(Result::ok).collect();
+    let (of, forget) = flows::chosen(all, monotonic(), |flow| opened.get(flow, 0).is_ok());
+    for flow in forget {
+        unless_gone(talks.remove(&flow))?;
+    }
+    Ok(Looked { at, of })
 }
 
 /// The link pinned at `pin`, when it is still one of this device's. One left

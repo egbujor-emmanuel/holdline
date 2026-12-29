@@ -8,7 +8,9 @@ use aya_ebpf::helpers::bpf_ktime_get_ns;
 use aya_ebpf::macros::map;
 use aya_ebpf::maps::{Array, HashMap, LruHashMap, PerCpuArray};
 use aya_ebpf::programs::TcContext;
-use holdline_maps::{Address, Held, MOST_ADDRESSES, Node, Owned, count};
+use holdline_maps::{
+    Address, Asked, Held, MOST_ADDRESSES, MOST_ASKED, MOST_TALKS, Node, Owned, Talk, count, ending,
+};
 use virtax_network_maps::{Config, FlowKey, Host, Left, Net, PortKey, Public, most};
 
 #[map(name = "HL_MACHINES")]
@@ -24,6 +26,12 @@ static WAITED: HashMap<u32, u64> = HashMap::pinned(MOST_ADDRESSES, BPF_F_NO_PREA
 static NODE: Array<Node> = Array::pinned(1, 0);
 #[map(name = "HL_COUNTS")]
 static COUNTS: PerCpuArray<u64> = PerCpuArray::pinned(count::MOST, 0);
+
+/// The connections of the machines kept here, noted as they leave the machine.
+#[map(name = "HL_TALKS")]
+static TALKS: LruHashMap<FlowKey, Talk> = LruHashMap::pinned(MOST_TALKS, 0);
+#[map(name = "HL_ASKED")]
+static ASKED: LruHashMap<Asked, u64> = LruHashMap::pinned(MOST_ASKED, 0);
 
 #[map(name = "VIRTAX_CONFIG")]
 static CONFIG: Array<Config> = Array::pinned(1, 0);
@@ -91,6 +99,49 @@ pub fn is_host(address: Address, kind: u8) -> bool {
 /// the machine's tap and carries it along when the machine moves.
 pub fn opened(flow: &FlowKey) -> bool {
     OPENED.get_ptr(flow).is_some() || LEFT.get_ptr(flow).is_some()
+}
+
+/// Notes a connection that a kept machine opens: whatever ended before it
+/// between the same ports was another.
+pub fn opens(flow: &FlowKey) {
+    let talk = Talk {
+        last: now(),
+        ended: 0,
+        _pad: 0,
+    };
+    let _ = TALKS.insert(flow, &talk, 0);
+}
+
+/// Notes that a kept machine sends on a connection, and what of it that ends.
+/// Answers whether the connection is one that is noted.
+pub fn says(flow: &FlowKey, ends: u32) -> bool {
+    let Some(talk) = TALKS.get_ptr_mut(flow) else {
+        return false;
+    };
+    // SAFETY: the pointer is valid for the program's run. Should two
+    // processors write at once, the bit lost comes again with the next
+    // segment, or the connection is told of for longer than it need be.
+    unsafe {
+        (*talk).last = now();
+        (*talk).ended |= ends;
+    }
+    true
+}
+
+/// Notes that the far end has said all it has to say.
+pub fn is_told_all(flow: &FlowKey) {
+    if let Some(talk) = TALKS.get_ptr_mut(flow) {
+        // SAFETY: as in says.
+        unsafe { (*talk).ended |= ending::BY_THE_FAR_END };
+    }
+}
+
+pub fn asks(what: &Asked) {
+    let _ = ASKED.insert(what, &now(), 0);
+}
+
+pub fn was_asked(what: &Asked) -> bool {
+    ASKED.get_ptr(what).is_some()
 }
 
 /// Whether virtax has a public port at `port`.

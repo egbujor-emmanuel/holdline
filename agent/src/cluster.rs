@@ -6,8 +6,12 @@ use std::net::Ipv4Addr;
 use anyhow::Context;
 use virtax::{Api, ApiKey, Client, Health, Machine, Member};
 
+use crate::seal::{Carried, Seal};
 use crate::takeover;
 use crate::view::{Asking, CARRIED, Given, LABEL, Node, Role};
+
+/// So many labels virtax lets a machine have.
+pub const LABELS: usize = 64;
 
 pub async fn connect(api: &str, key: &str) -> anyhow::Result<Client> {
     let api: Api = api.parse().context("the API's address is not one")?;
@@ -38,7 +42,7 @@ pub async fn nodes(client: &Client) -> anyhow::Result<(Vec<Node>, BTreeSet<Strin
 }
 
 /// The machines that ask for an address of their own.
-pub fn asking(machines: &[Machine]) -> Vec<Asking> {
+pub fn asking(machines: &[Machine], seal: &Seal) -> Vec<Asking> {
     machines
         .iter()
         .filter_map(|machine| {
@@ -48,11 +52,25 @@ pub fn asking(machines: &[Machine]) -> Vec<Asking> {
                 address: machine.labels.get(LABEL)?.clone(),
                 private: private(machine),
                 keep: takeover::is_kept(machine),
+                unfit: unfit(machine),
                 on: machine.on.as_ref().map(ToString::to_string),
-                carried: machine.labels.contains_key(CARRIED),
+                carried: Carried::of(seal, machine),
             })
         })
         .collect()
+}
+
+/// Why a machine could not be kept as it says it should.
+fn unfit(machine: &Machine) -> Option<String> {
+    let nets = machine.shape.nets().count();
+    if nets > 1 {
+        return Some(format!(
+            "it has {nets} net devices, and what leaves by the others would not wait: a machine with one can be kept"
+        ));
+    }
+    let labels = machine.labels.keys().filter(|label| *label != CARRIED);
+    (labels.count() >= LABELS)
+        .then(|| format!("it has {LABELS} labels, and one more is needed once it is carried on"))
 }
 
 /// The machines on the worker `me` that have no address of their own, whether

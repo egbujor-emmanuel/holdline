@@ -1,9 +1,9 @@
 use aya_ebpf::EbpfContext;
 use aya_ebpf::bindings::tcx_action_base::TCX_NEXT;
-use aya_ebpf::bindings::{__sk_buff, BPF_F_INGRESS};
+use aya_ebpf::bindings::{__sk_buff, TC_ACT_SHOT};
 use aya_ebpf::helpers::{bpf_clone_redirect, bpf_redirect, bpf_redirect_neigh};
 use aya_ebpf::programs::TcContext;
-use holdline_maps::{Address, MARK, count, kind};
+use holdline_maps::{Address, count, kind};
 use virtax_network_maps::{hardware, host, place};
 
 use crate::packet::{ETHERNET, End, Packet};
@@ -73,11 +73,6 @@ pub fn cross(ctx: &TcContext) -> i32 {
 
 /// What comes from the outside for an address of a machine's own.
 pub fn door(ctx: &TcContext) -> i32 {
-    // SAFETY: the context is the program's own skb, whose mark a classifier may read.
-    if unsafe { (*ctx.as_ptr().cast::<__sk_buff>()).mark } == MARK {
-        // The copy that `tell` has made: it is the host's.
-        return TCX_NEXT;
-    }
     if ctx.load::<[u8; 2]>(12).is_ok_and(|kind| kind == ARP) {
         return asked_where(ctx);
     }
@@ -96,8 +91,8 @@ pub fn door(ctx: &TcContext) -> i32 {
     if packet.opens(ctx) {
         return dropped(count::NOT_ASKED_FOR);
     }
-    if held.silent != 0 && packet.ip.protocol == TCP {
-        tell(ctx);
+    if held.away != 0 && packet.ip.protocol == TCP {
+        keep_for_later(ctx);
     }
     let Some(net) = maps::net(held.machine).filter(|net| net.kind == place::THERE) else {
         return dropped(count::NOWHERE);
@@ -117,20 +112,29 @@ pub fn door(ctx: &TcContext) -> i32 {
     wrap::send(ctx, config, net.place.to_ne_bytes(), kind::IN)
 }
 
-/// Has the host say to the sender that the machine cannot be reached, which its
-/// routing does for a marked packet, as often as the host's own limit lets it.
-/// TCP then asks again after as long as the last time and not twice as long
-/// (RFC 6069), so it does so soon after the machine is back. The packet itself
-/// goes on: the server may have lost no more than its agent.
-fn tell(ctx: &TcContext) {
-    let Some(node) = maps::node() else { return };
+/// What comes out of the queue where it waited for its machine to be back, just
+/// as it came from the outside. If that machine still is not, or another is
+/// away, a copy goes to wait again, behind all that was let out with it.
+pub fn again(ctx: &TcContext) -> i32 {
+    match door(ctx) {
+        // It is for no machine any more, and was never for this host.
+        TCX_NEXT => TC_ACT_SHOT,
+        done => done,
+    }
+}
+
+/// Puts a copy of the packet to wait until the machine is back. It is what the
+/// far end sent last, and sends again after twice as long each time: given to
+/// the machine at once, it is answered at once. The packet itself goes on, for
+/// the server may have lost no more than its agent.
+fn keep_for_later(ctx: &TcContext) {
+    let Some(node) = maps::node().filter(|node| node.queue != 0) else {
+        return;
+    };
     let skb = ctx.as_ptr().cast::<__sk_buff>();
-    ctx.set_mark(MARK);
     // SAFETY: the context is the program's own skb. No pointer into the packet is held across the call.
-    let copied = unsafe { bpf_clone_redirect(skb, node.card, u64::from(BPF_F_INGRESS)) };
-    ctx.set_mark(0);
-    if copied == 0 {
-        maps::counted(count::TOLD);
+    if unsafe { bpf_clone_redirect(skb, node.queue, 0) } == 0 {
+        maps::counted(count::AWAY);
     }
 }
 

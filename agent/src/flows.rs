@@ -1,104 +1,280 @@
 //! The connections a kept machine has opened, told by its worker to the
 //! others: after a takeover its new worker has to know them, and the old one
 //! can tell nobody any more.
+//!
+//! They are told as a whole, again and again, so what is told last is all there
+//! is: a connection that has ended is not in it, and nobody has to say so. With
+//! them goes whether the machine speaks there. An ingress node keeps what comes
+//! for one that speaks nowhere.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::net::Ipv4Addr;
 use std::time::{Duration, Instant};
 
+use holdline_maps::{Talk, ending};
 use virtax_network_maps::FlowKey;
 
-const FLOW: usize = 13;
+const TCP: u8 = 6;
+/// A flow in the file, and one in a message that says once whose they are.
+const SAVED: usize = 13;
+const TOLD: usize = SAVED - 4;
+/// What comes before the flows in a message.
+const HEAD: usize = 17;
 /// How long those of a machine that is there no more are remembered: its copy
 /// may have to wait for room.
 const LINGERS: Duration = Duration::from_secs(600);
 /// So many in a message that it fits any link whole.
-pub const MOST: usize = 64;
-/// One not told of for this long before the last word of its machine has ended.
-const ENDED: Duration = Duration::from_secs(5);
+const IN_A_PART: usize = 128;
+/// So many are told of one machine.
+pub const MOST: usize = 4096;
+/// UDP has no end to be seen: this long after the machine's last word on it a
+/// flow has ended, as in the kernel's own connection tracking.
+const QUIET: Duration = Duration::from_secs(180);
+/// How long one that has ended is left in the map, for its last segments.
+const LEFT: Duration = Duration::from_secs(10);
+/// How often all is told again when nothing has changed.
+const AGAIN: Duration = Duration::from_secs(1);
 
-pub fn written(flows: &[FlowKey]) -> Vec<u8> {
-    let mut bytes = Vec::with_capacity(flows.len() * FLOW);
-    for flow in flows {
-        bytes.extend_from_slice(&flow.machine);
-        bytes.extend_from_slice(&flow.caller);
-        bytes.extend_from_slice(&flow.machine_port);
-        bytes.extend_from_slice(&flow.caller_port);
-        bytes.push(flow.protocol);
+/// The connections of each machine kept here, as they were at one look.
+#[derive(Clone, Debug)]
+pub struct Looked {
+    pub at: Instant,
+    pub of: BTreeMap<Ipv4Addr, Vec<FlowKey>>,
+}
+
+/// Of what is noted here at `now`, on the kernel's clock: what to tell, and
+/// what to forget. `opened` says of a flow that is not TCP whether the machine
+/// has opened it.
+pub fn chosen(
+    talks: Vec<(FlowKey, Talk)>,
+    now: u64,
+    opened: impl Fn(&FlowKey) -> bool,
+) -> (BTreeMap<Ipv4Addr, Vec<FlowKey>>, Vec<FlowKey>) {
+    let mut open: BTreeMap<Ipv4Addr, Vec<(FlowKey, u64)>> = BTreeMap::new();
+    let mut forget = Vec::new();
+    for (flow, talk) in talks {
+        let silent = Duration::from_nanos(now.saturating_sub(talk.last));
+        let is_tcp = flow.protocol == TCP;
+        if is_tcp && ending::is_over(talk.ended) {
+            if silent > LEFT {
+                forget.push(flow);
+            }
+        } else if !is_tcp && silent > QUIET {
+            forget.push(flow);
+        } else if is_tcp || opened(&flow) {
+            open.entry(flow.machine.into())
+                .or_default()
+                .push((flow, talk.last));
+        }
     }
-    bytes
+    let told = open
+        .into_iter()
+        .map(|(machine, mut flows)| {
+            flows.sort_unstable_by_key(|(flow, last)| {
+                (flow.protocol != TCP, std::cmp::Reverse(*last))
+            });
+            flows.truncate(MOST);
+            let mut flows: Vec<FlowKey> = flows.into_iter().map(|(flow, _)| flow).collect();
+            // The same connections are the same list, whichever spoke last.
+            flows.sort_unstable_by_key(saved);
+            (machine, flows)
+        })
+        .collect();
+    (told, forget)
 }
 
-/// Reads a message, which has no more than [`MOST`].
-pub fn read(bytes: &[u8]) -> Option<Vec<FlowKey>> {
-    (bytes.len() <= MOST * FLOW).then(|| read_all(bytes))?
+/// How a machine stands on the worker that tells of it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Here {
+    /// It is held: nothing it says leaves.
+    Held,
+    /// A point of it is safe and it speaks, but which connections it has open
+    /// is not known here yet.
+    Speaks,
+    /// It speaks, and these are its connections.
+    With(Vec<FlowKey>),
 }
 
-fn read_all(bytes: &[u8]) -> Option<Vec<FlowKey>> {
-    let (flows, rest) = bytes.as_chunks::<FLOW>();
-    if !rest.is_empty() {
+/// What this node has told of its machines, so that it tells what is new at
+/// once and the rest once in a while.
+#[derive(Debug, Default)]
+pub struct Telling {
+    told: HashMap<Ipv4Addr, (Here, Instant)>,
+}
+
+impl Telling {
+    /// The messages that are due. `round` is another at each call.
+    pub fn due(&mut self, here: Vec<(Ipv4Addr, Here)>, round: u64, now: Instant) -> Vec<Vec<u8>> {
+        self.told
+            .retain(|machine, _| here.iter().any(|(one, _)| one == machine));
+        let mut due = Vec::new();
+        for (machine, stands) in here {
+            let known = self
+                .told
+                .get(&machine)
+                .is_some_and(|(told, at)| *told == stands && now.duration_since(*at) < AGAIN);
+            if !known {
+                due.extend(written(machine, &stands, round));
+                self.told.insert(machine, (stands, now));
+            }
+        }
+        due
+    }
+}
+
+fn written(machine: Ipv4Addr, stands: &Here, round: u64) -> Vec<Vec<u8>> {
+    let (how, flows): (u8, &[FlowKey]) = match stands {
+        Here::Held => (0, &[]),
+        Here::Speaks => (1, &[]),
+        Here::With(flows) => (2, flows),
+    };
+    let parts: Vec<&[FlowKey]> = if flows.is_empty() {
+        vec![&[]]
+    } else {
+        flows.chunks(IN_A_PART).collect()
+    };
+    let of = u16::try_from(parts.len()).unwrap_or(u16::MAX);
+    (0..of)
+        .zip(parts)
+        .map(|(part, flows)| {
+            let mut bytes = Vec::with_capacity(HEAD + flows.len() * TOLD);
+            bytes.extend_from_slice(&machine.octets());
+            bytes.push(how);
+            bytes.extend_from_slice(&round.to_be_bytes());
+            bytes.extend_from_slice(&part.to_be_bytes());
+            bytes.extend_from_slice(&of.to_be_bytes());
+            for flow in flows {
+                bytes.extend_from_slice(&saved(flow)[SAVED - TOLD..]);
+            }
+            bytes
+        })
+        .collect()
+}
+
+/// One message, or a part of one.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Word {
+    pub machine: Ipv4Addr,
+    how: u8,
+    round: u64,
+    part: u16,
+    of: u16,
+    flows: Vec<FlowKey>,
+}
+
+pub fn read(bytes: &[u8]) -> Option<Word> {
+    let (machine, rest) = bytes.split_first_chunk::<4>()?;
+    let (&[how], rest) = rest.split_first_chunk::<1>()?;
+    let (round, rest) = rest.split_first_chunk::<8>()?;
+    let (part, rest) = rest.split_first_chunk::<2>()?;
+    let (of, rest) = rest.split_first_chunk::<2>()?;
+    let (flows, torn) = rest.as_chunks::<TOLD>();
+    if how > 2 || !torn.is_empty() || flows.len() > IN_A_PART {
         return None;
     }
-    Some(
-        flows
-            .iter()
-            .map(|&[a, b, c, d, e, f, g, h, i, j, k, l, protocol]| FlowKey {
-                machine: [a, b, c, d],
-                caller: [e, f, g, h],
-                machine_port: [i, j],
-                caller_port: [k, l],
-                protocol,
-                _pad: [0; 3],
-            })
-            .collect(),
-    )
+    let flow = |bytes: &[u8; TOLD]| {
+        let mut whole = [0; SAVED];
+        whole[..4].copy_from_slice(machine);
+        whole[4..].copy_from_slice(bytes);
+        restored(&whole)
+    };
+    Some(Word {
+        machine: (*machine).into(),
+        how,
+        round: u64::from_be_bytes(*round),
+        part: u16::from_be_bytes(*part),
+        of: u16::from_be_bytes(*of),
+        flows: flows.iter().map(flow).collect(),
+    })
 }
 
-type Flow = (Ipv4Addr, [u8; 2], [u8; 2], u8);
+fn saved(flow: &FlowKey) -> [u8; SAVED] {
+    let ([a, b, c, d], [e, f, g, h]) = (flow.machine, flow.caller);
+    let ([i, j], [k, l]) = (flow.machine_port, flow.caller_port);
+    [a, b, c, d, e, f, g, h, i, j, k, l, flow.protocol]
+}
 
+fn restored(&[a, b, c, d, e, f, g, h, i, j, k, l, protocol]: &[u8; SAVED]) -> FlowKey {
+    FlowKey {
+        machine: [a, b, c, d],
+        caller: [e, f, g, h],
+        machine_port: [i, j],
+        caller_port: [k, l],
+        protocol,
+        _pad: [0; 3],
+    }
+}
+
+/// A message that has come in part.
+#[derive(Debug)]
+struct Coming {
+    machine: Ipv4Addr,
+    round: u64,
+    next: u16,
+    flows: Vec<FlowKey>,
+}
+
+/// What the others have told.
 #[derive(Debug, Default)]
 pub struct Flows {
-    of: HashMap<Ipv4Addr, HashMap<Flow, Instant>>,
+    of: BTreeMap<Ipv4Addr, Vec<FlowKey>>,
+    /// The node on which each machine speaks, as far as is known.
+    speaks: HashMap<Ipv4Addr, String>,
+    /// By the node it comes from.
+    coming: HashMap<String, Coming>,
     /// Since when a machine that is known of is there no more.
     gone: HashMap<Ipv4Addr, Instant>,
 }
 
 impl Flows {
-    pub fn told(&mut self, flows: &[FlowKey], now: Instant) {
-        for flow in flows {
-            let known = self.of.entry(flow.machine.into()).or_default();
-            known.insert(
-                (
-                    flow.caller.into(),
-                    flow.machine_port,
-                    flow.caller_port,
-                    flow.protocol,
-                ),
-                now,
-            );
+    /// Takes what the node `from` says of a machine on it. The connections are
+    /// taken once every part has come, in order; one that is lost comes again
+    /// with the next round.
+    pub fn hear(&mut self, from: &str, word: Word) {
+        if word.how == 0 {
+            if self.speaks.get(&word.machine).is_some_and(|on| on == from) {
+                self.speaks.remove(&word.machine);
+            }
+            return;
         }
-        for known in self.of.values_mut() {
-            let last = known.values().max().copied().unwrap_or(now);
-            known.retain(|_, told| last.duration_since(*told) < ENDED);
+        if self.speaks.get(&word.machine).is_none_or(|on| on != from) {
+            self.speaks.insert(word.machine, from.to_owned());
+        }
+        if word.how == 1 {
+            return;
+        }
+        let before = self.coming.remove(from);
+        let mut coming = match before {
+            _ if word.part == 0 => Coming {
+                machine: word.machine,
+                round: word.round,
+                next: 0,
+                flows: Vec::new(),
+            },
+            Some(before)
+                if (before.machine, before.round, before.next)
+                    == (word.machine, word.round, word.part) =>
+            {
+                before
+            }
+            _ => return,
+        };
+        coming.next += 1;
+        coming.flows.extend(word.flows);
+        if coming.next >= word.of {
+            self.of.insert(word.machine, coming.flows);
+        } else if coming.flows.len() < MOST {
+            self.coming.insert(from.to_owned(), coming);
         }
     }
 
-    pub fn of(&self, machine: Ipv4Addr) -> Vec<FlowKey> {
-        self.of
-            .get(&machine)
-            .into_iter()
-            .flatten()
-            .map(
-                |((caller, machine_port, caller_port, protocol), _)| FlowKey {
-                    machine: machine.octets(),
-                    caller: caller.octets(),
-                    machine_port: *machine_port,
-                    caller_port: *caller_port,
-                    protocol: *protocol,
-                    _pad: [0; 3],
-                },
-            )
-            .collect()
+    /// Whether the machine speaks on a node that is `heard`.
+    pub fn speaks(&self, machine: Ipv4Addr, heard: impl Fn(&str) -> bool) -> bool {
+        self.speaks.get(&machine).is_some_and(|on| heard(on))
+    }
+
+    pub fn of(&self, machine: Ipv4Addr) -> &[FlowKey] {
+        self.of.get(&machine).map_or(&[], Vec::as_slice)
     }
 
     /// Forgets the machines that have not been `there` for [`LINGERS`].
@@ -113,25 +289,25 @@ impl Flows {
         });
         let of = &self.of;
         gone.retain(|machine, _| of.contains_key(machine));
+        self.speaks
+            .retain(|machine, _| there(*machine) || of.contains_key(machine));
     }
 
     /// All that is known, for the agent after this one; the same bytes for
     /// the same connections.
     pub fn saved(&self) -> Vec<u8> {
-        let mut parts: Vec<Vec<u8>> = self
-            .of
-            .keys()
-            .flat_map(|machine| self.of(*machine))
-            .map(|flow| written(&[flow]))
-            .collect();
-        parts.sort_unstable();
-        parts.concat()
+        self.of.values().flatten().flat_map(saved).collect()
     }
 
     /// What the agent before this one knew, when its bytes are whole.
-    pub fn restored(bytes: &[u8], now: Instant) -> Self {
+    pub fn restored(bytes: &[u8]) -> Self {
         let mut flows = Self::default();
-        flows.told(&read_all(bytes).unwrap_or_default(), now);
+        let (all, torn) = bytes.as_chunks::<SAVED>();
+        if torn.is_empty() {
+            for flow in all.iter().map(restored) {
+                flows.of.entry(flow.machine.into()).or_default().push(flow);
+            }
+        }
         flows
     }
 }
@@ -140,67 +316,198 @@ impl Flows {
 mod tests {
     use super::*;
 
-    fn flow(port: u8) -> FlowKey {
+    const MACHINE: Ipv4Addr = Ipv4Addr::new(10, 96, 0, 2);
+    const SECOND: u64 = 1_000_000_000;
+
+    fn flow(port: u16) -> FlowKey {
         FlowKey {
-            machine: [10, 96, 0, 2],
+            machine: MACHINE.octets(),
             caller: [203, 0, 113, 200],
-            machine_port: [0x90, port],
+            machine_port: port.to_be_bytes(),
             caller_port: [1, 187],
-            protocol: 6,
+            protocol: TCP,
             _pad: [0; 3],
         }
     }
 
-    #[test]
-    fn flows_are_read_as_they_were_written_and_a_torn_message_is_not() {
-        let flows = [flow(1), flow(2)];
-        let bytes = written(&flows);
-        assert_eq!(read(&bytes), Some(flows.to_vec()));
-        assert_eq!(read(&bytes[..bytes.len() - 1]), None);
-        assert_eq!(read(&written(&[flow(1); MOST + 1])), None);
+    fn many(count: usize) -> Vec<FlowKey> {
+        (0..u16::MAX).take(count).map(flow).collect()
+    }
+
+    fn talk(last: u64, ended: u32) -> Talk {
+        Talk {
+            last,
+            ended,
+            _pad: 0,
+        }
+    }
+
+    fn told(flows: &mut Flows, from: &str, stands: &Here, round: u64) {
+        for part in written(MACHINE, stands, round) {
+            flows.hear(from, read(&part).expect("a whole part"));
+        }
     }
 
     #[test]
-    fn a_connection_that_ended_is_forgotten_and_the_last_ones_stay_after_their_worker_falls_silent()
-    {
-        let (mut flows, start) = (Flows::default(), Instant::now());
-        flows.told(&[flow(1), flow(2)], start);
-        flows.told(&[flow(2)], start + ENDED);
-        assert_eq!(flows.of([10, 96, 0, 2].into()), [flow(2)]);
-        // Nothing more is heard: what was known stays known, however long.
-        let mut other = flow(9);
-        other.machine = [10, 96, 0, 3];
-        flows.told(&[other], start + ENDED * 100);
-        assert_eq!(flows.of([10, 96, 0, 2].into()), [flow(2)]);
+    fn a_part_is_read_as_it_was_written_and_a_torn_one_is_not() {
+        let part = &written(MACHINE, &Here::With(many(2)), 9)[0];
+        let word = read(part).expect("a whole part");
+        assert_eq!((word.machine, word.round, word.of), (MACHINE, 9, 1));
+        assert_eq!(word.flows, many(2));
+        assert_eq!(read(&part[..part.len() - 1]), None);
+        assert_eq!(read(&part[..HEAD - 1]), None);
+        assert_eq!(read(&[]), None);
+    }
+
+    #[test]
+    fn a_part_fits_a_link_that_takes_1280_bytes() {
+        let parts = written(MACHINE, &Here::With(many(MOST)), 0);
+        assert_eq!(parts.len(), MOST / IN_A_PART);
+        // The tag, the time, the longest name of a node, and the headers.
+        assert!(parts.iter().all(|part| part.len() + 25 + 43 + 28 <= 1280));
+    }
+
+    #[test]
+    fn what_is_told_last_is_all_there_is() {
+        let mut flows = Flows::default();
+        told(&mut flows, "w-0", &Here::With(many(300)), 1);
+        assert_eq!(flows.of(MACHINE), many(300));
+        told(&mut flows, "w-0", &Here::With(many(1)), 2);
+        assert_eq!(flows.of(MACHINE), many(1));
+        told(&mut flows, "w-1", &Here::Speaks, 3);
+        assert_eq!(flows.of(MACHINE), many(1), "they are not known there yet");
+        told(&mut flows, "w-1", &Here::With(Vec::new()), 4);
+        assert!(flows.of(MACHINE).is_empty());
+    }
+
+    #[test]
+    fn a_round_of_which_a_part_is_lost_or_comes_twice_changes_nothing() {
+        let mut flows = Flows::default();
+        told(&mut flows, "w-0", &Here::With(many(1)), 1);
+        let parts: Vec<Word> = written(MACHINE, &Here::With(many(300)), 2)
+            .iter()
+            .filter_map(|part| read(part))
+            .collect();
+        for order in [&[0, 2][..], &[1, 2], &[0, 0, 2], &[0, 1, 1, 2]] {
+            for part in order {
+                flows.hear("w-0", parts[*part].clone());
+            }
+            assert_eq!(flows.of(MACHINE), many(1), "{order:?}");
+        }
+        // Another round's part does not fit between.
+        flows.hear("w-0", parts[0].clone());
+        flows.hear(
+            "w-0",
+            Word {
+                round: 3,
+                ..parts[1].clone()
+            },
+        );
+        flows.hear("w-0", parts[2].clone());
+        assert_eq!(flows.of(MACHINE), many(1));
+    }
+
+    #[test]
+    fn a_machine_speaks_where_it_was_last_said_to_and_the_node_is_heard() {
+        let mut flows = Flows::default();
+        assert!(!flows.speaks(MACHINE, |_| true));
+        told(&mut flows, "w-0", &Here::Speaks, 1);
+        assert!(flows.speaks(MACHINE, |on| on == "w-0"));
+        assert!(!flows.speaks(MACHINE, |_| false), "its server is silent");
+        told(&mut flows, "w-1", &Here::Held, 2);
+        assert!(flows.speaks(MACHINE, |on| on == "w-0"));
+        told(&mut flows, "w-1", &Here::Speaks, 3);
+        assert!(flows.speaks(MACHINE, |on| on == "w-1"));
+        told(&mut flows, "w-0", &Here::Held, 4);
+        assert!(flows.speaks(MACHINE, |on| on == "w-1"), "the old one held");
+        told(&mut flows, "w-1", &Here::Held, 5);
+        assert!(!flows.speaks(MACHINE, |_| true));
+    }
+
+    #[test]
+    fn what_is_new_is_told_at_once_and_the_rest_once_a_second() {
+        let (mut telling, start) = (Telling::default(), Instant::now());
+        let mut due = |stands: Here, after: Duration| {
+            telling.due(vec![(MACHINE, stands)], 1, start + after).len()
+        };
+        let tenth = Duration::from_millis(100);
+        assert_eq!(due(Here::Held, Duration::ZERO), 1);
+        assert_eq!(due(Here::Held, tenth), 0);
+        assert_eq!(due(Here::With(many(200)), tenth * 2), 2);
+        assert_eq!(due(Here::With(many(200)), tenth * 3), 0);
+        assert_eq!(due(Here::With(many(200)), tenth * 12), 2);
+    }
+
+    #[test]
+    fn a_connection_both_have_closed_is_not_told_and_later_forgotten() {
+        let talks = vec![
+            (flow(1), talk(0, 0)),
+            (flow(2), talk(0, ending::BY_THE_MACHINE)),
+            (flow(3), talk(0, 3)),
+            (flow(4), talk(95 * SECOND, ending::RESET)),
+        ];
+        let (told, forget) = chosen(talks, 100 * SECOND, |_| false);
+        assert_eq!(told[&MACHINE], [flow(1), flow(2)]);
+        assert_eq!(forget, [flow(3)], "the other has ended only just now");
+    }
+
+    #[test]
+    fn udp_is_told_while_it_is_used_and_the_machine_began_it() {
+        let udp = |port| FlowKey {
+            protocol: 17,
+            ..flow(port)
+        };
+        let talks = vec![
+            (udp(1), talk(0, 0)),
+            (udp(2), talk(100 * SECOND, 0)),
+            (udp(3), talk(100 * SECOND, 0)),
+        ];
+        let (told, forget) = chosen(talks, 200 * SECOND, |flow| *flow != udp(3));
+        assert_eq!(told[&MACHINE], [udp(2)]);
+        assert_eq!(forget, [udp(1)]);
+    }
+
+    #[test]
+    fn of_too_many_the_ones_used_last_are_told_and_tcp_before_all_else() {
+        let udp = FlowKey {
+            protocol: 17,
+            ..flow(0)
+        };
+        let mut talks: Vec<(FlowKey, Talk)> = (0..u16::MAX)
+            .take(MOST + 1)
+            .map(|port| (flow(port), talk(u64::from(port), 0)))
+            .collect();
+        talks.push((udp, talk(SECOND, 0)));
+        let (told, _) = chosen(talks, SECOND, |_| true);
+        assert_eq!(told[&MACHINE].len(), MOST);
+        assert!(!told[&MACHINE].contains(&flow(0)) && !told[&MACHINE].contains(&udp));
     }
 
     #[test]
     fn those_of_a_lost_machine_wait_for_its_copy_and_not_for_ever() {
         let (mut flows, start) = (Flows::default(), Instant::now());
-        flows.told(&[flow(1)], start);
-        let machine = [10, 96, 0, 2].into();
+        told(&mut flows, "w-0", &Here::With(many(1)), 1);
         flows.forget_gone(|_| false, start);
         flows.forget_gone(|_| false, start + LINGERS / 2);
-        assert_eq!(flows.of(machine), [flow(1)]);
+        assert_eq!(flows.of(MACHINE), many(1));
         flows.forget_gone(|_| true, start + LINGERS);
         flows.forget_gone(|_| false, start + LINGERS * 2);
         assert_eq!(
-            flows.of(machine),
-            [flow(1)],
+            flows.of(MACHINE),
+            many(1),
             "it was there again: counted anew"
         );
         flows.forget_gone(|_| false, start + LINGERS * 3);
-        assert!(flows.of(machine).is_empty());
+        assert!(flows.of(MACHINE).is_empty());
     }
 
     #[test]
     fn the_agent_after_this_one_knows_the_same() {
-        let (mut flows, now) = (Flows::default(), Instant::now());
-        let many: Vec<FlowKey> = (0..=u8::MAX).map(flow).collect();
-        flows.told(&many, now);
-        let after = Flows::restored(&flows.saved(), now);
+        let mut flows = Flows::default();
+        told(&mut flows, "w-0", &Here::With(many(300)), 1);
+        let after = Flows::restored(&flows.saved());
         assert_eq!(after.saved(), flows.saved());
-        assert_eq!(after.of([10, 96, 0, 2].into()).len(), many.len());
-        assert!(Flows::restored(b"torn", now).saved().is_empty());
+        assert_eq!(after.of(MACHINE), many(300));
+        assert!(Flows::restored(b"torn").saved().is_empty());
     }
 }

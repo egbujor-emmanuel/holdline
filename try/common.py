@@ -65,6 +65,25 @@ def log_of(node: str, seconds: int) -> str:
     return on(node, f"sudo journalctl -u holdline -o cat --no-pager --since -{seconds}s")
 
 
+def packets(node: str) -> dict[str, int] | None:
+    """What the agent on a node has counted, by what became of the packet; none while it is not reached."""
+    said = on(node, "sudo holdline status --json")
+    return json.loads(said)["packets"] if said.strip() else None
+
+
+def carrier() -> str:
+    """The ingress node that carries the machine's address, as the workers see it."""
+    told = [json.loads(said) for node in ("worker-0", "worker-1") if (said := on(node, "sudo holdline status --json"))]
+    newest = max(told, key=lambda state: state["at"]["secs_since_epoch"])
+    return next(address["carrier"] for address in newest["addresses"] if address["address"] == OWN)
+
+
+def cable(node: str, there: bool) -> None:
+    """Pulls the node's cable in the cluster's own network, or puts it back. Its card to the outside stays as it is."""
+    words = ["master", "lan"] if there else ["nomaster"]
+    subprocess.run(["ip", "link", "set", f"l{LANS[node]}", *words], check=True)
+
+
 def cut_power(node: str) -> None:
     """The node is a virtual machine of this host, and ends at once, as a server does when its power is cut."""
     subprocess.run(["systemctl", "kill", "-s", "KILL", f"rig-{node}"], check=True)
@@ -116,10 +135,11 @@ class Went:
     going: int
     all: int
     silence: float
+    wanted: int = TICKS + LOADS
 
     @property
     def well(self) -> bool:
-        return self.going == self.all == TICKS + LOADS
+        return self.going == self.all == self.wanted
 
 
 class Outside:
@@ -136,7 +156,7 @@ class Outside:
 
         class Server(socketserver.ThreadingTCPServer):
             allow_reuse_address = daemon_threads = True
-            request_queue_size = 64
+            request_queue_size = 4096
 
         threading.Thread(target=Server((FAR, 9000), Handler).serve_forever, daemon=True).start()
 
@@ -178,40 +198,18 @@ class Outside:
         now = time.monotonic()
         return all(flow.goes_on(now, within) for flow in self.of(machine))
 
-    def phase(self, what: str, begin: float, *names: str) -> dict[str, Went]:
+    def phase(self, what: str, begin: float, *names: str, wanted: int = TICKS + LOADS) -> dict[str, Went]:
         """Says how each machine's connections did from `begin` until now."""
         end, went = time.monotonic(), {}
         for name in names:
             flows = self.of(name)
             going = sum(flow.goes_on(end) for flow in flows)
-            went[name] = Went(going, len(flows), max(flow.silence(begin, end) for flow in flows))
+            went[name] = Went(going, len(flows), max(flow.silence(begin, end) for flow in flows), wanted)
             say(
                 f"{what:44} {name:7} {going} of {len(flows)} connections go on, longest silence"
                 f" {went[name].silence:5.2f} s, seen from {', '.join(sorted({flow.source for flow in flows}))}"
             )
         return went
-
-
-class Told:
-    """What routers say about packets to a machine's own address, by ICMP."""
-
-    UNREACHABLE, REDIRECT = (3, 1), (5, 1)
-
-    def __init__(self) -> None:
-        self.heard: list[tuple[float, tuple[int, int]]] = []
-        self.socket = socket.socket(socket.AF_INET, socket.SOCK_RAW, socket.IPPROTO_ICMP)
-        threading.Thread(target=self._listen, daemon=True).start()
-
-    def _listen(self) -> None:
-        while True:
-            packet = self.socket.recv(2048)
-            said = packet[(packet[0] & 15) * 4 :]
-            if said[24:28] == socket.inet_aton(OWN):
-                self.heard.append((time.monotonic(), (said[0], said[1])))
-
-    def since(self, begin: float, what: tuple[int, int]) -> list[float]:
-        """When it was said, in seconds after `begin`."""
-        return [at - begin for at, said in list(self.heard) if said == what and at >= begin]
 
 
 def the_disk() -> str:

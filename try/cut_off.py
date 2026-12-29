@@ -4,22 +4,10 @@ A copy carries on elsewhere. Then the cut is mended, and the old machine must no
 one address. Nothing here helps: this opens connections, cuts, mends and watches from outside.
 """
 
-import json
-import subprocess
 import sys
 import time
 
-from common import KEPT, Outside, log_of, on, say, start_talking, verdict, wait_until, wait_until_dead
-
-
-def cable(*to: str) -> None:
-    subprocess.run(["ip", "link", "set", "l20", *to], check=True)
-
-
-def let_go() -> int | None:
-    """How many packets the agent on worker-0 ever let out of a kept machine; none while it is not reached."""
-    said = on("worker-0", "sudo holdline status --json")
-    return json.loads(said)["packets"]["let go"] if said.strip() else None
+from common import KEPT, Outside, cable, log_of, packets, say, start_talking, verdict, wait_until, wait_until_dead
 
 
 def main() -> int:
@@ -31,22 +19,24 @@ def main() -> int:
     before = outside.phase("before", begin, "own")["own"]
 
     begin = time.monotonic()
-    cable("nomaster")
+    cable("worker-0", there=False)
     say("worker-0 is cut off, and runs on with the machine on it")
     wait_until_dead("worker-0")
     wait_until(lambda: outside.all_answer("own"), 45)
     lost = outside.phase("from the cut until all answer again", begin, "own")["own"]
 
-    cable("master", "lan")
+    cable("worker-0", there=True)
     say("the cut is mended")
-    wait_until(lambda: let_go() is not None, 10)
-    begin, first = time.monotonic(), let_go()
+    wait_until(lambda: packets("worker-0") is not None, 10)
+    begin, first = time.monotonic(), packets("worker-0")
     time.sleep(12)
-    after, last = outside.phase("the 12 s after it is mended", begin, "own")["own"], let_go()
-    say(f"packets of the old machine let go: {first} just after, {last} at the end")
+    after, last = outside.phase("the 12 s after it is mended", begin, "own")["own"], packets("worker-0")
+    held, let_go, left = "held until a point is safe", "let go", "left the machine"
+    say(f"of the old machine, just after and at the end: {held}: {first[held]}, {last[held]}; {let_go}: {first[let_go]}, {last[let_go]}")
     say("the agent on worker-0 says:\n" + log_of("worker-0", 60))
-    held, quiet = before.well and lost.well and after.well, first is not None and first == last
-    return verdict("CUT OFF, THEN MENDED", held and quiet, f"connections held: {held}; the old one is quiet: {quiet}")
+    went_on = before.well and lost.well and after.well
+    quiet = 0 < first[let_go] == last[let_go] and first[left] == last[left]
+    return verdict("CUT OFF, THEN MENDED", went_on and quiet, f"connections held: {went_on}; the old one is quiet: {quiet}")
 
 
 if __name__ == "__main__":

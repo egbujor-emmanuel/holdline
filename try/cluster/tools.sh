@@ -1,6 +1,8 @@
 #!/bin/bash
-# The build tools, at the versions virtax itself pins, for the user who runs this.
+# The build tools, at the versions virtax itself pins, for the user who runs this; packages by sudo, where some are missing.
 set -euo pipefail
+needs() { command -v cc pkg-config protoc zstd curl git > /dev/null && [ "$(command -v cc pkg-config protoc zstd curl git | wc -l)" = 6 ]; }
+needs || { sudo apt-get update -q > /dev/null; sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends build-essential pkg-config protobuf-compiler zstd curl git ca-certificates > /dev/null; }
 export PATH=$HOME/.cargo/bin:$PATH
 command -v rustup >/dev/null || curl -fsSL --retry 3 https://sh.rustup.rs | sh -s -- -y --no-modify-path --profile minimal --default-toolchain none
 rustup toolchain install 1.100 --profile minimal --component clippy,rustfmt

@@ -10,6 +10,7 @@ use tokio::sync::{Notify, watch};
 use virtax::Client;
 
 use crate::run::{ASK, write_json};
+use crate::seal::Seal;
 use crate::view::{Block, Refused, Told, View, given};
 use crate::{cluster, takeover};
 
@@ -97,6 +98,7 @@ pub struct Following {
     client: watch::Receiver<Option<Client>>,
     me: String,
     pool: Vec<Block>,
+    seal: Seal,
     leads: watch::Receiver<Watch>,
     /// Rung when the cluster is to be asked before the next second is over.
     bell: Arc<Notify>,
@@ -109,6 +111,7 @@ impl Following {
         client: watch::Receiver<Option<Client>>,
         me: String,
         pool: Vec<Block>,
+        seal: Seal,
         leads: watch::Receiver<Watch>,
         bell: Arc<Notify>,
     ) -> Self {
@@ -116,6 +119,7 @@ impl Following {
             client,
             me,
             pool,
+            seal,
             leads,
             bell,
             under_way: Arc::default(),
@@ -175,19 +179,26 @@ impl Following {
         tokio::time::timeout(WITHIN, async {
             let (nodes, dead) = cluster::nodes(client).await?;
             let machines = client.machines().list().await?;
+            // Asked for after the machines: one that is missing among them was
+            // removed before, and its plan was written before that.
+            let planned = takeover::planned(client, &self.seal).await?;
+            let reserved = takeover::reserved(&planned, &machines);
+            let asking = cluster::asking(&machines, &self.seal);
+            let (given, refused) = given(asking, &reserved, &self.pool);
             let watch = self.leads.borrow().clone();
             let lost = self
                 .given_up
                 .lost(dead.clone(), &watch.there, Instant::now());
             if watch.leads {
-                let mut tasks = takeover::wanted(&machines, &lost);
+                let mut tasks = takeover::wanted(&machines, &given, &lost);
                 let under_way = locked(&self.under_way).clone();
-                tasks.extend(takeover::left_undone(client, &machines, &dead, &under_way).await?);
+                tasks.extend(
+                    takeover::left_undone(client, planned, &machines, &dead, &under_way).await?,
+                );
                 for task in tasks {
                     self.begin(client, task);
                 }
             }
-            let (given, refused) = given(cluster::asking(&machines), &self.pool);
             let plain = cluster::plain(&machines, &given, &self.me);
             Ok((
                 View {
@@ -208,9 +219,10 @@ impl Following {
         if !locked(&self.under_way).insert(name.clone()) {
             return;
         }
-        let (client, under_way) = (client.clone(), Arc::clone(&self.under_way));
+        let (client, seal) = (client.clone(), self.seal.clone());
+        let under_way = Arc::clone(&self.under_way);
         tokio::spawn(async move {
-            if let Err(error) = takeover::run(&client, task).await {
+            if let Err(error) = takeover::run(&client, &seal, task).await {
                 tracing::error!(machine = %name, "is not carried on: {error:#}");
                 tokio::time::sleep(AGAIN).await;
             }

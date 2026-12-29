@@ -55,7 +55,7 @@ up() { # name address kind
   "${ssh[@]}" -n "$2" 'for i in $(seq 50); do sudo test -e /run/holdline/state.json && sudo find /run/holdline/state.json -newermt "-2 seconds" | grep -q . && exit 0; sleep 0.2; done; sudo journalctl -u holdline -n 5 --no-pager -o cat; exit 1' && echo "$1: up"
 }
 down() {
-  "${ssh[@]}" -n "$2" 'sudo systemctl disable -q --now holdline 2>/dev/null; if [ -x /usr/local/bin/holdline ]; then sudo holdline undo; fi; sudo rm -rf /etc/systemd/system/holdline.service /etc/holdline /var/lib/holdline /run/holdline /usr/local/bin/holdline; sudo systemctl daemon-reload' && echo "$1: off"
+  "${ssh[@]}" -n "$2" 'sudo systemctl disable -q --now holdline 2>/dev/null; if [ -x /usr/local/bin/holdline ]; then sudo holdline undo || exit 1; fi; sudo rm -rf /etc/systemd/system/holdline.service /etc/holdline /var/lib/holdline /run/holdline /usr/local/bin/holdline; sudo systemctl daemon-reload' && echo "$1: off" || { echo "$1: Holdline is still there"; return 1; }
 }
 failed=0; jobs=()
 while read -r name at kind; do "$mode" "$name" "$at" "$kind" & jobs+=($!); done <<< "$nodes"

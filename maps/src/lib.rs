@@ -6,9 +6,7 @@ pub type Address = [u8; 4];
 /// Where this project's maps are pinned, apart from virtax's own.
 pub const PINS: &str = "/sys/fs/bpf/holdline";
 
-/// Marks a packet for the host's routing: on a worker what a machine sends, on
-/// an ingress node the copy of a packet whose sender is to be told that it
-/// cannot be brought to the machine now.
+/// Marks what a machine sends for the worker's routing.
 pub const MARK: u32 = 0x686c;
 
 /// The kinds a packet is wrapped as between virtax's nodes, in the 24 bits of
@@ -40,8 +38,9 @@ pub struct Owned {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Held {
     pub machine: Address,
-    /// Not zero while the server the machine is on is not heard.
-    pub silent: u32,
+    /// Not zero while a kept machine is not known to run: a copy of what comes
+    /// for it then waits, and reaches it when it is back.
+    pub away: u32,
     /// Until when, on the kernel's monotonic clock, this node answers for the
     /// address on its card. The agent moves it on while it may; an agent that
     /// stops for any reason stops answering by itself.
@@ -56,6 +55,52 @@ pub struct Node {
     pub card: u32,
     pub hardware: [u8; 6],
     pub _pad: [u8; 2],
+    /// Where a copy of what comes for a machine that is away waits; none
+    /// while zero.
+    pub queue: u32,
+}
+
+/// Something a machine sent whose answer has no port to be known by.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Asked {
+    pub machine: Address,
+    pub far: Address,
+    /// The ping's identifier, or that of the packet a piece is of.
+    pub id: [u8; 2],
+    pub what: u8,
+    pub protocol: u8,
+}
+
+pub mod asked {
+    pub const PING: u8 = 1;
+    /// The first piece of a packet that was let in: the others may follow.
+    pub const PIECE: u8 = 2;
+}
+
+/// A connection of a kept machine, noted at its tap before anything of it has
+/// left: when the machine last sent something on it, and how far it has ended.
+#[repr(C)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Talk {
+    pub last: u64,
+    pub ended: u32,
+    pub _pad: u32,
+}
+
+/// How far a TCP connection has ended, as bits.
+pub mod ending {
+    pub const BY_THE_MACHINE: u32 = 1;
+    pub const BY_THE_FAR_END: u32 = 2;
+    /// By the machine. One that the far end resets is not noted: whoever knows
+    /// its ports could say so in its name.
+    pub const RESET: u32 = 4;
+
+    /// Whether nothing can come of it any more. One closed from one side alone
+    /// may still carry a download.
+    pub const fn is_over(bits: u32) -> bool {
+        bits & RESET != 0 || bits & 3 == 3
+    }
 }
 
 /// What became of a packet, each counted.
@@ -68,7 +113,7 @@ pub mod count {
     pub const ANSWERED_ARP: u32 = 5;
     pub const HELD: u32 = 6;
     pub const LET_GO: u32 = 7;
-    pub const TOLD: u32 = 8;
+    pub const AWAY: u32 = 8;
     pub const FIRST_DROP: u32 = 9;
     pub const NOT_OWNED: u32 = 9;
     pub const NO_CARRIER: u32 = 10;
@@ -88,7 +133,7 @@ pub mod count {
         "ARP answered",
         "held until a point is safe",
         "let go",
-        "sender told that the server is silent",
+        "kept for a machine that is away",
         "dropped: machine has no address of its own",
         "dropped: no ingress node carries the address",
         "dropped: the machine did not ask for it",
@@ -106,9 +151,15 @@ pub mod name {
     pub const WAITED: &str = "HL_WAITED";
     pub const NODE: &str = "HL_NODE";
     pub const COUNTS: &str = "HL_COUNTS";
+    /// On a worker: the connections of the machines kept there.
+    pub const TALKS: &str = "HL_TALKS";
+    /// On a worker: what its machines sent whose answers have no ports.
+    pub const ASKED: &str = "HL_ASKED";
 }
 
 pub const MOST_ADDRESSES: u32 = 65_536;
+pub const MOST_TALKS: u32 = 65_536;
+pub const MOST_ASKED: u32 = 16_384;
 
 #[cfg(feature = "user")]
 mod user {
@@ -118,4 +169,20 @@ mod user {
     unsafe impl aya::Pod for super::Held {}
     // SAFETY: as above.
     unsafe impl aya::Pod for super::Node {}
+    // SAFETY: as above.
+    unsafe impl aya::Pod for super::Talk {}
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ending::{BY_THE_FAR_END, BY_THE_MACHINE, RESET, is_over};
+
+    #[test]
+    fn a_connection_is_over_once_both_have_closed_it_or_one_has_reset_it() {
+        assert!(!is_over(0));
+        assert!(!is_over(BY_THE_MACHINE), "it may still be sent a download");
+        assert!(!is_over(BY_THE_FAR_END));
+        assert!(is_over(BY_THE_MACHINE | BY_THE_FAR_END));
+        assert!(is_over(RESET));
+    }
 }

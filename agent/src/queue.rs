@@ -1,7 +1,7 @@
-//! The queue a kept machine's output waits in: a pair of joined devices with
-//! the kernel's `plug` discipline on the first, which was written for this
-//! (Remus, 2008). It holds what comes, and lets go on being told, an epoch at
-//! a time.
+//! The queue a kept machine's output waits in, or on an ingress node what comes
+//! for a machine that is away: a pair of joined devices with the kernel's
+//! `plug` discipline on the first, which was written for this (Remus, 2008).
+//! It holds what comes, and lets go on being told, an epoch at a time.
 
 use anyhow::Context;
 
@@ -10,6 +10,8 @@ use crate::command::run;
 /// How much may wait, in bytes: past it packets are lost as on a full link,
 /// and sent again by whoever sent them.
 const LIMIT: &str = "67108864";
+/// The queue of an ingress node, for all machines that are away.
+const AWAY: &str = "hlaway";
 /// Larger than any machine's packet, so that none is refused for its size.
 const MTU: &str = "65535";
 
@@ -94,7 +96,16 @@ fn without_ipv6(device: &str) -> anyhow::Result<()> {
 impl Queue {
     /// The queue of `tap`, made when it is not there, or not whole.
     pub fn of(tap: u32) -> anyhow::Result<Self> {
-        let (name, out) = (format!("hl{tap}"), format!("hl{tap}o"));
+        Self::named(format!("hl{tap}"))
+    }
+
+    /// The queue for what comes for machines that are away.
+    pub fn of_the_away() -> anyhow::Result<Self> {
+        Self::named(AWAY.to_owned())
+    }
+
+    fn named(name: String) -> anyhow::Result<Self> {
+        let out = format!("{name}o");
         if !is_whole(&out) {
             if index(&name).is_ok() {
                 run("ip", &["link", "del", &name])?;
@@ -168,8 +179,11 @@ pub fn taps() -> anyhow::Result<Vec<u32>> {
 
 /// Removes every queue there is.
 pub fn undo() -> anyhow::Result<()> {
-    for tap in taps()? {
-        run("ip", &["link", "del", &format!("hl{tap}")])?;
+    let taps = taps()?.into_iter().map(|tap| format!("hl{tap}"));
+    for name in taps.chain([AWAY.to_owned()]) {
+        if index(&name).is_ok() {
+            run("ip", &["link", "del", &name])?;
+        }
     }
     Ok(())
 }

@@ -1,7 +1,6 @@
 //! What the host itself is told: on a worker, that what comes from a machine
 //! with an address of its own goes to `holdline0`, where `leave` waits, and not to
-//! the outside card under the worker's address; on an ingress node, that what is
-//! marked cannot be reached.
+//! the outside card under the worker's address.
 
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
@@ -18,6 +17,9 @@ const TABLE: &str = "28535";
 const PLACE: &str = "1";
 /// [`holdline_maps::MARK`], as the tools write it.
 const MARK: &str = "0x686c";
+
+/// Until virtax says what fits its tunnel.
+const MTU: u16 = 1400;
 
 fn ip(words: &[&str]) -> anyhow::Result<String> {
     run("ip", words)
@@ -41,11 +43,15 @@ pub fn way_out(mtu: u16) -> anyhow::Result<()> {
     rule()
 }
 
-/// On an ingress node: what is marked cannot be brought to its machine, and the
-/// kernel says so to who sent it.
-pub fn no_way_in() -> anyhow::Result<()> {
-    ip(&["route", "replace", "unreachable", "default", "table", TABLE])?;
-    rule()
+/// Has nothing that `machines` send leave under the worker's address before the
+/// programs are there: after a boot, virtax may start a machine first. The
+/// device takes what is sent there and drops it.
+pub fn shut(machines: &BTreeSet<Ipv4Addr>, beside: &[Block]) -> anyhow::Result<()> {
+    if ip(&["link", "show", DEVICE]).is_ok() {
+        return Ok(());
+    }
+    way_out(MTU)?;
+    mark(machines, beside)
 }
 
 fn rule() -> anyhow::Result<()> {
@@ -154,7 +160,10 @@ mod tests {
 
     #[test]
     fn the_rule_is_in_place_only_ahead_of_the_hosts_own_and_alone() {
-        let (local, by_source) = ("0:\tfrom all lookup local\n", "77:\tfrom 203.0.113.0/24 lookup 77\n");
+        let (local, by_source) = (
+            "0:\tfrom all lookup local\n",
+            "77:\tfrom 203.0.113.0/24 lookup 77\n",
+        );
         let first = "1:\tfrom all fwmark 0x686c lookup 28535\n";
         let late = "1535:\tfrom all fwmark 0x686c lookup 28535\n";
         assert!(in_place(&format!("{local}{first}{by_source}")));

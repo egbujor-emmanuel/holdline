@@ -6,6 +6,8 @@ use std::time::{Instant, SystemTime};
 
 use serde::{Deserialize, Serialize};
 
+use crate::seal::Carried;
+
 /// The label that gives a machine an address of its own.
 pub const LABEL: &str = "holdline";
 /// The label that has such a machine outlive its server, when it says `yes`.
@@ -95,6 +97,9 @@ pub enum Word<'v> {
     Plain(&'v str),
     /// None that is of any matter here.
     Nobody,
+    /// None now, but a kept machine had it a moment ago, and a copy of that one
+    /// may be coming.
+    Nobodys,
 }
 
 /// How this worker, `me`, stands to a tap whose output is held here already
@@ -119,6 +124,7 @@ pub fn stand(word: Word<'_>, fresh: bool, held: Option<&Whose>, me: &str) -> Sta
         }
         Word::Plain(machine) if its_own(machine) => Stand::Free,
         Word::Given(given) if given.keep => Stand::Hold,
+        Word::Nobodys => Stand::Hold,
         _ if held.is_some() => Stand::Hold,
         _ => Stand::Free,
     }
@@ -132,8 +138,18 @@ pub struct Asking {
     pub address: String,
     pub private: Option<Ipv4Addr>,
     pub keep: bool,
+    /// Why it cannot be kept, if it cannot.
+    pub unfit: Option<String>,
     pub on: Option<String>,
-    pub carried: bool,
+    /// The machine it was carried on from, by the agents' own word.
+    pub carried: Option<Carried>,
+}
+
+impl Asking {
+    /// Since when it has had its address: a copy has the lost machine's place.
+    fn since(&self) -> Option<SystemTime> {
+        self.carried.as_ref().map(|from| from.since).or(self.made)
+    }
 }
 
 /// Why a machine that asks for an address has none.
@@ -143,11 +159,22 @@ pub struct Refused {
     pub why: String,
 }
 
-/// Gives each address to one machine: the one made first when several ask,
-/// so that a later machine can never take a running one's address, and every
-/// node, asked in any order, gives the same answer.
-pub fn given(mut asking: Vec<Asking>, pool: &[Block]) -> (BTreeMap<Ipv4Addr, Given>, Vec<Refused>) {
-    asking.sort_by(|a, b| (a.made, &a.id).cmp(&(b.made, &b.id)));
+/// The addresses of the lost machines that are being carried on, each with the
+/// machine whose copy it is for.
+pub type Reserved = BTreeMap<Ipv4Addr, String>;
+
+/// Gives each address to one machine: when several ask, to the one that has
+/// had it first, so that a later machine can never take a running one's, and
+/// every node, asked in any order, gives the same answer. Between a lost
+/// machine and its copy the address is `reserved`: one that waits for it does
+/// not get it then. A fork of a copy has the copy's labels, and so its place,
+/// but was made after it.
+pub fn given(
+    mut asking: Vec<Asking>,
+    reserved: &Reserved,
+    pool: &[Block],
+) -> (BTreeMap<Ipv4Addr, Given>, Vec<Refused>) {
+    asking.sort_by(|a, b| (a.since(), a.made, &a.id).cmp(&(b.since(), b.made, &b.id)));
     let mut given: BTreeMap<Ipv4Addr, Given> = BTreeMap::new();
     let mut refused = Vec::new();
     for machine in asking {
@@ -173,7 +200,21 @@ pub fn given(mut asking: Vec<Asking>, pool: &[Block]) -> (BTreeMap<Ipv4Addr, Giv
             machine: holder, ..
         }) = given.get(&address)
         {
-            refuse(format!("{address} is {holder}'s, which was made before it"));
+            refuse(format!("{address} is {holder}'s, which had it first"));
+            continue;
+        }
+        if let Some(lost) = reserved.get(&address)
+            && machine.id != *lost
+            && machine
+                .carried
+                .as_ref()
+                .is_none_or(|from| from.was != *lost)
+        {
+            refuse(format!("{address} is {lost}'s, which is being carried on"));
+            continue;
+        }
+        if let (true, Some(why)) = (machine.keep, machine.unfit) {
+            refuse(why);
             continue;
         }
         given.insert(
@@ -183,7 +224,7 @@ pub fn given(mut asking: Vec<Asking>, pool: &[Block]) -> (BTreeMap<Ipv4Addr, Giv
                 private,
                 keep: machine.keep,
                 on: machine.on,
-                carried: machine.carried,
+                carried: machine.carried.is_some(),
             },
         );
     }
@@ -251,8 +292,9 @@ mod tests {
             address: address.to_owned(),
             private: private.map(|address| address.parse().expect("an address")),
             keep: false,
+            unfit: None,
             on: None,
-            carried: false,
+            carried: None,
         }
     }
 
@@ -303,6 +345,16 @@ mod tests {
     }
 
     #[test]
+    fn a_tap_at_a_lately_kept_address_is_held_until_the_cluster_names_its_machine() {
+        for fresh in [FRESH, STALE] {
+            assert_eq!(stand(Word::Nobodys, fresh, None, "w-0"), Stand::Hold);
+        }
+        assert_eq!(stand(Word::Nobody, STALE, None, "w-0"), Stand::Free);
+        let word = Word::Plain("mch_new");
+        assert_eq!(stand(word, FRESH, Some(&None), "w-0"), Stand::Free);
+    }
+
+    #[test]
     fn a_new_machine_at_the_address_of_one_just_removed_is_not_taken_for_it() {
         // The word is still of the machine before, and names this very worker.
         let old = kept("mch_old", true, "w-0");
@@ -338,7 +390,7 @@ mod tests {
         let old = asks("mch_b", 1, "203.0.113.50", Some("10.96.0.2"));
         let new = asks("mch_a", 2, "203.0.113.50", Some("10.96.0.3"));
         for asking in [vec![old.clone(), new.clone()], vec![new, old]] {
-            let (given, refused) = given(asking, &pool());
+            let (given, refused) = given(asking, &Reserved::new(), &pool());
             assert_eq!(
                 given
                     .values()
@@ -359,10 +411,66 @@ mod tests {
                 asks("mch_b", 2, "yes", Some("10.96.0.3")),
                 asks("mch_c", 3, "203.0.113.51", None),
             ],
+            &Reserved::new(),
             &pool(),
         );
         assert!(given.is_empty());
         assert_eq!(refused.len(), 3);
+    }
+
+    fn holder(asking: Vec<Asking>, reserved: &Reserved) -> Vec<String> {
+        let (given, _) = given(asking, reserved, &pool());
+        given.into_values().map(|given| given.machine).collect()
+    }
+
+    #[test]
+    fn a_copy_has_the_place_of_the_machine_it_was_before_one_that_waits_and_before_a_fork() {
+        let address = "203.0.113.50";
+        let carried = Some(Carried {
+            was: "mch_lost".to_owned(),
+            since: SystemTime::UNIX_EPOCH + Duration::from_secs(1),
+        });
+        let waits = asks("mch_a", 2, address, Some("10.96.0.3"));
+        let copy = Asking {
+            carried: carried.clone(),
+            ..asks("mch_c", 5, address, Some("10.96.0.2"))
+        };
+        let fork = Asking {
+            carried,
+            ..asks("mch_b", 6, address, Some("10.96.0.4"))
+        };
+        assert_eq!(holder(vec![waits, fork, copy], &Reserved::new()), ["mch_c"]);
+    }
+
+    #[test]
+    fn while_a_machine_is_carried_on_its_address_is_its_copys_alone() {
+        let address = "203.0.113.50";
+        let reserved =
+            Reserved::from([(address.parse().expect("an address"), "mch_lost".to_owned())]);
+        let waits = asks("mch_a", 2, address, Some("10.96.0.3"));
+        assert!(holder(vec![waits.clone()], &reserved).is_empty());
+        let copy = Asking {
+            carried: Some(Carried {
+                was: "mch_lost".to_owned(),
+                since: SystemTime::UNIX_EPOCH + Duration::from_secs(1),
+            }),
+            ..asks("mch_c", 5, address, Some("10.96.0.2"))
+        };
+        assert_eq!(holder(vec![waits, copy], &reserved), ["mch_c"]);
+    }
+
+    #[test]
+    fn a_machine_that_cannot_be_kept_is_refused_only_if_it_asks_to_be() {
+        let unfit = Asking {
+            unfit: Some("it has two net devices".to_owned()),
+            ..asks("mch_a", 1, "203.0.113.50", Some("10.96.0.2"))
+        };
+        assert_eq!(holder(vec![unfit.clone()], &Reserved::new()), ["mch_a"]);
+        let kept = Asking {
+            keep: true,
+            ..unfit
+        };
+        assert!(holder(vec![kept], &Reserved::new()).is_empty());
     }
 
     #[test]

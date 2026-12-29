@@ -15,6 +15,7 @@ mod programs;
 mod queue;
 mod raw;
 mod run;
+mod seal;
 mod state;
 mod takeover;
 mod view;

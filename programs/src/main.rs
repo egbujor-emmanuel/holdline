@@ -1,4 +1,4 @@
-//! Six programs that give a virtax machine an address of its own on the
+//! Seven programs that give a virtax machine an address of its own on the
 //! outside, beside virtax's own programs and without a change to them.
 //!
 //! ```text
@@ -64,6 +64,13 @@ pub fn cross(ctx: TcContext) -> i32 {
 #[classifier]
 pub fn door(ctx: TcContext) -> i32 {
     door::door(&ctx)
+}
+
+/// On an ingress node, where what came for a machine that was away comes out of
+/// its queue.
+#[classifier]
+pub fn again(ctx: TcContext) -> i32 {
+    door::again(&ctx)
 }
 
 fn dropped(why: u32) -> i32 {

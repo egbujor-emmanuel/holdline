@@ -14,18 +14,30 @@ const TIME: usize = 8;
 /// How far two nodes' clocks may differ before a beat is taken for a replay.
 const CLOCKS_DIFFER: Duration = Duration::from_secs(30);
 
-/// What says that a node lives: the time and its name, and with them the
-/// connections its kept machines have opened, under a key the nodes share.
-pub fn beat(key: &[u8; 32], name: &str, flows: &[u8], now: SystemTime) -> Vec<u8> {
-    let at = millis(now);
-    let mut bytes = Vec::with_capacity(TAG + TIME + 1 + name.len() + flows.len());
+/// The times this node puts on what it says. Each is later than the one
+/// before, or the others would take it for a replay: also when several are
+/// said at once, or the node's clock is set back.
+#[derive(Debug, Default)]
+pub struct Clock(u64);
+
+impl Clock {
+    pub fn next(&mut self, now: SystemTime) -> u64 {
+        self.0 = micros(now).max(self.0 + 1);
+        self.0
+    }
+}
+
+/// What a node says to the others, under a key they share: when and who, and
+/// `word`, which is empty when it says no more than that it lives.
+pub fn beat(key: &[u8; 32], name: &str, word: &[u8], at: u64) -> Vec<u8> {
+    let mut bytes = Vec::with_capacity(TAG + TIME + 1 + name.len() + word.len());
     bytes.extend_from_slice(&[0; TAG]);
     bytes.extend_from_slice(&at.to_be_bytes());
     // A node's name in virtax is far shorter than this can say.
     let name = &name.as_bytes()[..name.len().min(usize::from(u8::MAX))];
     bytes.push(u8::try_from(name.len()).unwrap_or(u8::MAX));
     bytes.extend_from_slice(name);
-    bytes.extend_from_slice(flows);
+    bytes.extend_from_slice(word);
     let tag = blake3::keyed_hash(key, &bytes[TAG..]);
     bytes[..TAG].copy_from_slice(&tag.as_bytes()[..TAG]);
     bytes
@@ -35,10 +47,32 @@ pub fn beat(key: &[u8; 32], name: &str, flows: &[u8], now: SystemTime) -> Vec<u8
 pub struct Heard<'b> {
     pub name: &'b str,
     pub at: u64,
-    pub flows: &'b [u8],
+    pub word: &'b [u8],
 }
 
-pub fn read<'b>(key: &[u8; 32], bytes: &'b [u8], now: SystemTime) -> Option<Heard<'b>> {
+/// Why something that came is not taken.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Unheard {
+    /// It is not whole, or not from one of these nodes.
+    Strange,
+    /// It is from this node, but from so long ago, or so far ahead. Unless
+    /// someone replays it, one of the two clocks is wrong.
+    Clock { name: String, apart: Duration },
+}
+
+pub fn read<'b>(key: &[u8; 32], bytes: &'b [u8], now: SystemTime) -> Result<Heard<'b>, Unheard> {
+    let heard = opened(key, bytes).ok_or(Unheard::Strange)?;
+    let apart = Duration::from_micros(micros(now).abs_diff(heard.at));
+    if apart > CLOCKS_DIFFER {
+        return Err(Unheard::Clock {
+            name: heard.name.to_owned(),
+            apart,
+        });
+    }
+    Ok(heard)
+}
+
+fn opened<'b>(key: &[u8; 32], bytes: &'b [u8]) -> Option<Heard<'b>> {
     let (tag, said) = bytes.split_at_checked(TAG)?;
     let whole: [u8; 32] = *blake3::keyed_hash(key, said).as_bytes();
     // The comparison takes as long whichever byte differs.
@@ -48,16 +82,15 @@ pub fn read<'b>(key: &[u8; 32], bytes: &'b [u8], now: SystemTime) -> Option<Hear
     }
     let at = u64::from_be_bytes(said.get(..TIME)?.try_into().ok()?);
     let (length, rest) = said.get(TIME..)?.split_first()?;
-    let (name, flows) = rest.split_at_checked(usize::from(*length))?;
+    let (name, word) = rest.split_at_checked(usize::from(*length))?;
     let name = std::str::from_utf8(name).ok()?;
-    let apart = millis(now).abs_diff(at);
-    (u128::from(apart) <= CLOCKS_DIFFER.as_millis()).then_some(Heard { name, at, flows })
+    Some(Heard { name, at, word })
 }
 
-fn millis(at: SystemTime) -> u64 {
+fn micros(at: SystemTime) -> u64 {
     at.duration_since(SystemTime::UNIX_EPOCH)
         .map_or(0, |since| {
-            u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
+            u64::try_from(since.as_micros()).unwrap_or(u64::MAX)
         })
 }
 
@@ -115,6 +148,12 @@ impl Lives {
         true
     }
 
+    /// Whether this agent has listened for long enough to have heard every
+    /// node that lives.
+    pub fn has_listened(&self, now: Instant) -> bool {
+        now.duration_since(self.started) >= self.gone_after * 2
+    }
+
     /// Whether a node beats now, however short a time it has been back.
     pub fn is_heard(&self, name: &str, now: Instant) -> bool {
         self.lives
@@ -158,35 +197,55 @@ mod tests {
 
     #[test]
     fn a_beat_is_read_by_its_key_alone_and_whole() {
-        let bytes = beat(&KEY, "ingress-0", b"flows", at(0));
+        let bytes = beat(&KEY, "ingress-0", b"word", micros(at(0)));
         let heard = read(&KEY, &bytes, at(5)).expect("it is whole");
-        assert_eq!(
-            (heard.name, heard.flows),
-            ("ingress-0", b"flows".as_slice())
-        );
-        assert_eq!(read(&[8; 32], &bytes, at(5)), None);
+        assert_eq!((heard.name, heard.word), ("ingress-0", b"word".as_slice()));
+        assert_eq!(read(&[8; 32], &bytes, at(5)), Err(Unheard::Strange));
         for index in 0..bytes.len() {
             let mut changed = bytes.clone();
             changed[index] ^= 1;
-            assert_eq!(read(&KEY, &changed, at(5)), None, "byte {index}");
-            assert_eq!(read(&KEY, &bytes[..index], at(5)), None, "cut at {index}");
+            assert_eq!(
+                read(&KEY, &changed, at(5)),
+                Err(Unheard::Strange),
+                "byte {index}"
+            );
+            assert_eq!(
+                read(&KEY, &bytes[..index], at(5)),
+                Err(Unheard::Strange),
+                "cut at {index}"
+            );
         }
     }
 
     #[test]
     fn an_old_beat_and_one_heard_before_are_not_taken() {
-        let bytes = beat(&KEY, "ingress-0", b"flows", at(0));
-        assert_eq!(read(&KEY, &bytes, at(31_000)), None);
+        let bytes = beat(&KEY, "ingress-0", b"word", micros(at(0)));
+        assert_eq!(
+            read(&KEY, &bytes, at(31_000)),
+            Err(Unheard::Clock {
+                name: "ingress-0".to_owned(),
+                apart: Duration::from_secs(31)
+            })
+        );
         let start = Instant::now();
         let mut lives = Lives::new(GONE, BACK, start);
         let heard = Heard {
             name: "ingress-0",
             at: 9,
-            flows: &[],
+            word: &[],
         };
         assert!(lives.heard(&heard, start));
         assert!(!lives.heard(&heard, start + GONE));
         assert!(!lives.is_there("ingress-0", start + GONE + Duration::from_millis(1)));
+    }
+
+    #[test]
+    fn no_two_things_are_said_at_the_same_time_even_if_the_clock_is_set_back() {
+        let mut clock = Clock::default();
+        let first = clock.next(at(5));
+        assert_eq!(clock.next(at(5)), first + 1);
+        assert_eq!(clock.next(at(0)), first + 2);
+        assert_eq!(clock.next(at(9)), micros(at(9)));
     }
 
     #[test]
@@ -197,7 +256,7 @@ mod tests {
             &Heard {
                 name: "a",
                 at: 1,
-                flows: &[],
+                word: &[],
             },
             start,
         );
@@ -211,7 +270,7 @@ mod tests {
                 &Heard {
                     name: "a",
                     at: 2 + u64::from(beat),
-                    flows: &[],
+                    word: &[],
                 },
                 now,
             );

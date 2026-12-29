@@ -8,6 +8,26 @@ StartLimitIntervalSec=0
 ExecStart=/usr/local/bin/holdline run
 Restart=always
 RestartSec=1
+UMask=0077
+StateDirectory=holdline
+StateDirectoryMode=0700
+RuntimeDirectory=holdline
+RuntimeDirectoryPreserve=yes
+# It loads packet programs, makes network devices and runs ip, tc and nft: nothing else of the server is its business.
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_RAW CAP_BPF CAP_PERFMON CAP_SYS_ADMIN CAP_SYS_RESOURCE
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectClock=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_NETLINK AF_PACKET AF_UNIX
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
 
 [Install]
 WantedBy=multi-user.target

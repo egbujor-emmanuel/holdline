@@ -3,7 +3,7 @@
 
 use aya_ebpf::bindings::{BPF_F_MARK_MANGLED_0, BPF_F_PSEUDO_HDR};
 use aya_ebpf::programs::TcContext;
-use holdline_maps::Address;
+use holdline_maps::{Address, Asked, asked, ending};
 use virtax_network_maps::{FlowKey, PortKey, protocol};
 
 pub const ETHERNET: usize = 14;
@@ -11,9 +11,14 @@ const KIND: usize = 12;
 const IPV4: [u8; 2] = [0x08, 0x00];
 pub const ICMP: u8 = 1;
 const FRAGMENT_OFFSET: u16 = 0x1fff;
+const MORE_FRAGMENTS: u16 = 0x2000;
+const ECHO: u8 = 8;
+pub const ECHO_REPLY: u8 = 0;
 const HEADER: usize = 20;
 const WORD: u64 = 4;
+const FIN: u8 = 0x01;
 const SYN: u8 = 0x02;
+const RST: u8 = 0x04;
 const ACK: u8 = 0x10;
 
 #[repr(C)]
@@ -65,20 +70,72 @@ impl Packet {
         if kind != IPV4 {
             return None;
         }
-        let ip: Ipv4 = ctx.load(ETHERNET).ok()?;
+        Self::read_at(ctx, ETHERNET)
+    }
+
+    fn read_at(ctx: &TcContext, at: usize) -> Option<Self> {
+        let ip: Ipv4 = ctx.load(at).ok()?;
         let header = usize::from(ip.version_length & 0x0f) * 4;
         if ip.version_length >> 4 != 4 || header < HEADER {
             return None;
         }
         Some(Self {
             ip,
-            start: ETHERNET + header,
+            start: at + header,
         })
+    }
+
+    /// The packet an ICMP error is about: sent the other way, and cut short
+    /// behind its ports.
+    pub fn quoted(&self, ctx: &TcContext) -> Option<Self> {
+        Self::read_at(ctx, self.start + 8)
     }
 
     /// Whether this is a later piece of a packet cut up, which has no ports.
     pub fn is_piece(&self) -> bool {
         u16::from_be_bytes(self.ip.fragment) & FRAGMENT_OFFSET != 0
+    }
+
+    /// Whether pieces of this packet follow.
+    pub fn has_more(&self) -> bool {
+        u16::from_be_bytes(self.ip.fragment) & MORE_FRAGMENTS != 0
+    }
+
+    /// The packet, on its way to a machine, that this is a piece of.
+    pub fn piece(&self) -> Asked {
+        Asked {
+            machine: self.ip.destination,
+            far: self.ip.source,
+            id: self.ip.identification,
+            what: asked::PIECE,
+            protocol: self.ip.protocol,
+        }
+    }
+
+    /// The ping a machine sends with this, if it is one.
+    pub fn ping(&self, ctx: &TcContext) -> Option<Asked> {
+        if self.message(ctx)? != ECHO {
+            return None;
+        }
+        self.ping_between(ctx, self.ip.source, self.ip.destination)
+    }
+
+    /// The ping this answers, when it is an answer.
+    pub fn answered_ping(&self, ctx: &TcContext) -> Option<Asked> {
+        if self.message(ctx)? != ECHO_REPLY {
+            return None;
+        }
+        self.ping_between(ctx, self.ip.destination, self.ip.source)
+    }
+
+    fn ping_between(&self, ctx: &TcContext, machine: Address, far: Address) -> Option<Asked> {
+        Some(Asked {
+            machine,
+            far,
+            id: ctx.load(self.start + 4).ok()?,
+            what: asked::PING,
+            protocol: ICMP,
+        })
     }
 
     /// The ports, source first, of a TCP or UDP packet that has them.
@@ -110,13 +167,47 @@ impl Packet {
         }
     }
 
+    /// The flow this packet, sent by a machine, belongs to.
+    pub fn flow_from(&self, ports: &[[u8; 2]; 2]) -> FlowKey {
+        FlowKey {
+            machine: self.ip.source,
+            caller: self.ip.destination,
+            machine_port: ports[0],
+            caller_port: ports[1],
+            protocol: self.ip.protocol,
+            _pad: [0; 3],
+        }
+    }
+
+    pub fn is_udp(&self) -> bool {
+        self.ip.protocol == protocol::UDP
+    }
+
+    fn flags(&self, ctx: &TcContext) -> Option<u8> {
+        if self.ip.protocol != protocol::TCP || self.is_piece() {
+            return None;
+        }
+        ctx.load(self.start + 13).ok()
+    }
+
     /// Whether this opens a TCP connection.
     pub fn opens(&self, ctx: &TcContext) -> bool {
-        self.ip.protocol == protocol::TCP
-            && !self.is_piece()
-            && ctx
-                .load::<u8>(self.start + 13)
-                .is_ok_and(|flags| flags & (SYN | ACK) == SYN)
+        self.flags(ctx)
+            .is_some_and(|flags| flags & (SYN | ACK) == SYN)
+    }
+
+    /// Whether this says that its sender has no more to say.
+    pub fn is_the_last(&self, ctx: &TcContext) -> bool {
+        self.flags(ctx).is_some_and(|flags| flags & FIN != 0)
+    }
+
+    /// What this, sent by a machine, ends of the TCP connection it is of.
+    pub fn ends(&self, ctx: &TcContext) -> u32 {
+        match self.flags(ctx) {
+            Some(flags) if flags & RST != 0 => ending::RESET,
+            Some(flags) if flags & FIN != 0 => ending::BY_THE_MACHINE,
+            _ => 0,
+        }
     }
 
     /// The type of an ICMP message.

@@ -1,6 +1,8 @@
 //! The agent's loop: what is wanted comes from the cluster, who lives from
 //! the beats, and the maps are made to say both.
 
+use std::collections::BTreeSet;
+use std::net::Ipv4Addr;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
@@ -11,14 +13,15 @@ use tokio::sync::{Notify, watch};
 use tokio::time::Interval;
 use virtax::Client;
 
-use crate::beats::{self, Lives};
+use crate::beats::{self, Clock, Lives, Unheard};
 use crate::config::{BEAT, Config};
-use crate::flows::{self, Flows};
+use crate::flows::{self, Flows, Here, Looked, Telling};
 use crate::follow::{self, Following, Watch};
 use crate::links::Links;
 use crate::node::Node;
-use crate::state;
+use crate::seal::Seal;
 use crate::view::{Role, Told, View};
+use crate::{host, programs, state};
 
 const PORT: u16 = 7477;
 /// How often the cluster is asked what is wanted, and this node looked over.
@@ -27,10 +30,18 @@ pub const ASK: Duration = Duration::from_secs(1);
 /// starts after their worker is lost.
 const KNOWN: &str = "/var/lib/holdline/flows";
 
+/// How often the connections of the machines kept here are looked at, and how
+/// much longer than a look the pause after it is at least.
+const LOOK: Duration = Duration::from_millis(250);
+const PAUSE: u32 = 10;
+
 #[tokio::main]
 pub async fn run(config: &Config) -> anyhow::Result<()> {
     let key = config.shared_key()?;
     let api_key = config.api_key()?;
+    if config.role == Role::Worker {
+        shut(config);
+    }
     let client = follow::connected(&config.api, &api_key);
     let mut node = beside_virtax(config, &client).await;
     let socket = Arc::new(
@@ -46,15 +57,20 @@ pub async fn run(config: &Config) -> anyhow::Result<()> {
         client,
         config.name.clone(),
         config.addresses.clone(),
+        Seal::from(&key),
         leads,
         Arc::clone(&bell),
     );
     tokio::spawn(following.follow(tell, refuse));
+    let looked = look_again_and_again(config.role)?;
     let links = Links::listen()?;
-    let mut known = Flows::restored(&std::fs::read(KNOWN).unwrap_or_default(), Instant::now());
-    let mut saved = known.saved();
+    let mut ear = Ear::with(
+        key,
+        Lives::new(config.gone_after(), config.back_after(), Instant::now()),
+    );
+    let mut saved = ear.known.saved();
+    let mut mouth = Mouth::of(config, key, Arc::clone(&socket));
     let mut save = tokio::time::interval(ASK);
-    let mut lives = Lives::new(config.gone_after(), config.back_after(), Instant::now());
     let mut round = tokio::time::interval(BEAT);
     round.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     let mut end = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate())?;
@@ -63,54 +79,191 @@ pub async fn run(config: &Config) -> anyhow::Result<()> {
         tokio::select! {
             _ = end.recv() => return Ok(()),
             heard = socket.recv_from(&mut bytes) => {
-                if let Ok((length, _)) = heard
-                    && let Some(beat) = beats::read(&key, &bytes[..length], SystemTime::now())
-                {
-                    lives.heard(&beat, Instant::now());
-                    known.told(&flows::read(beat.flows).unwrap_or_default(), Instant::now());
+                if let Ok((length, _)) = heard {
+                    ear.hear(&bytes[..length], &told.borrow().view);
                 }
+                continue;
             }
             _ = save.tick() => {
-                let state = node.state(&told.borrow().view, &lives, &refused.borrow());
+                let state = node.state(&told.borrow().view, &ear.lives, &refused.borrow());
                 if let Err(error) = write_json(state::FILE, &state) {
                     tracing::warn!("what this agent says of itself is not written: {error:#}");
                 }
-                let now = known.saved();
+                let now = ear.known.saved();
                 if now != saved {
                     if let Err(error) = write(KNOWN, &now) {
                         tracing::warn!("the open connections are not saved: {error:#}");
                     }
                     saved = now;
                 }
+                continue;
             }
-            // A new device may be the tap of a machine not heard of yet.
+            // A new device may be the tap of a machine that is to be held: that
+            // is seen to at once. Or it is of one not heard of yet.
             news = links.changed() => {
                 news?;
                 bell.notify_one();
             }
-            () = turn(&mut round, &mut told) => {
-                let Told { view, asked } = told.borrow_and_update().clone();
-                node.settle(&view, asked, &lives, &mut known)?;
-                if node.waits_for_word() {
-                    bell.notify_one();
-                }
-                let opened = node.opened()?;
-                let mut parts = opened.chunks(flows::MOST).map(flows::written);
-                let first = parts.next().unwrap_or_default();
-                for part in std::iter::once(first).chain(parts) {
-                    let beat = beats::beat(&key, &config.name, &part, SystemTime::now());
-                    for other in view.nodes.iter().filter(|other| other.name != config.name) {
-                        let _ = socket.try_send_to(&beat, (other.at, PORT).into());
-                    }
-                }
-                let now = watched(config, &view, &lives);
-                lead.send_if_modified(|before| {
-                    let changed = *before != now;
-                    *before = now;
-                    changed
-                });
-            }
+            () = turn(&mut round, &mut told) => {}
         }
+        let Told { view, asked } = told.borrow_and_update().clone();
+        node.settle(&view, asked, &ear.lives, &mut ear.known)?;
+        if node.waits_for_word() {
+            bell.notify_one();
+        }
+        mouth.say(&view, node.stands(looked.borrow().as_ref()));
+        let now = watched(config, &view, &ear.lives);
+        lead.send_if_modified(|before| {
+            let changed = *before != now;
+            *before = now;
+            changed
+        });
+    }
+}
+
+/// What is heard from the other nodes.
+struct Ear {
+    key: [u8; 32],
+    lives: Lives,
+    known: Flows,
+    /// The nodes whose clocks are too far from this one's, once each.
+    apart: BTreeSet<String>,
+}
+
+impl Ear {
+    fn with(key: [u8; 32], lives: Lives) -> Self {
+        Self {
+            key,
+            lives,
+            known: Flows::restored(&std::fs::read(KNOWN).unwrap_or_default()),
+            apart: BTreeSet::new(),
+        }
+    }
+
+    fn hear(&mut self, bytes: &[u8], view: &View) {
+        let now = Instant::now();
+        let heard = match beats::read(&self.key, bytes, SystemTime::now()) {
+            Ok(heard) => heard,
+            Err(Unheard::Strange) => return,
+            Err(Unheard::Clock { name, apart }) => {
+                if self.apart.insert(name.clone()) {
+                    tracing::warn!(
+                        "{name} is not heard: its clock and this node's are {} s apart",
+                        apart.as_secs()
+                    );
+                }
+                return;
+            }
+        };
+        self.apart.remove(heard.name);
+        if !self.lives.heard(&heard, now) || heard.word.is_empty() {
+            return;
+        }
+        let Some(word) = flows::read(heard.word) else {
+            return;
+        };
+        // Whoever has the machine says how it stands. The one that had it may
+        // still say something else, after a cut that is mended.
+        let has_it = view
+            .given
+            .values()
+            .find(|given| given.private == word.machine)
+            .is_some_and(|given| match &given.on {
+                Some(on) => on == heard.name || !self.lives.is_heard(on, now),
+                None => true,
+            });
+        if has_it {
+            self.known.hear(heard.name, word);
+        }
+    }
+}
+
+/// What this node says to the others.
+struct Mouth<'c> {
+    config: &'c Config,
+    key: [u8; 32],
+    socket: Arc<UdpSocket>,
+    clock: Clock,
+    telling: Telling,
+}
+
+impl<'c> Mouth<'c> {
+    fn of(config: &'c Config, key: [u8; 32], socket: Arc<UdpSocket>) -> Self {
+        Self {
+            config,
+            key,
+            socket,
+            clock: Clock::default(),
+            telling: Telling::default(),
+        }
+    }
+
+    /// Says that this node lives, and what is due about the machines here.
+    fn say(&mut self, view: &View, stands: Vec<(Ipv4Addr, Here)>) {
+        self.send(view, &[]);
+        let round = self.clock.next(SystemTime::now());
+        for word in self.telling.due(stands, round, Instant::now()) {
+            self.send(view, &word);
+        }
+    }
+
+    fn send(&mut self, view: &View, word: &[u8]) {
+        let at = self.clock.next(SystemTime::now());
+        let said = beats::beat(&self.key, &self.config.name, word, at);
+        for other in view
+            .nodes
+            .iter()
+            .filter(|other| other.name != self.config.name)
+        {
+            // One that is lost is said again before anyone is taken for gone.
+            let _ = self.socket.try_send_to(&said, (other.at, PORT).into());
+        }
+    }
+}
+
+/// Looks at the connections of the machines kept here, in a thread of its own:
+/// there may be many, and the beats must not wait for it.
+fn look_again_and_again(role: Role) -> anyhow::Result<watch::Receiver<Option<Looked>>> {
+    let (tell, looked) = watch::channel(None);
+    if role == Role::Worker {
+        let look = move || {
+            let mut said = false;
+            while !tell.is_closed() {
+                let begun = Instant::now();
+                match programs::look_at_talks() {
+                    Ok(looked) => {
+                        said = false;
+                        tell.send_replace(Some(looked));
+                    }
+                    Err(error) if !std::mem::replace(&mut said, true) => {
+                        tracing::warn!("the open connections are not looked at: {error:#}");
+                    }
+                    Err(_) => {}
+                }
+                std::thread::sleep(LOOK.max(begun.elapsed() * PAUSE));
+            }
+        };
+        std::thread::Builder::new()
+            .name("looks".to_owned())
+            .spawn(look)
+            .context("no thread to look at the connections")?;
+    }
+    Ok(looked)
+}
+
+/// Keeps the machines that the cluster last gave an address from leaving under
+/// this worker's before the programs are there.
+fn shut(config: &Config) {
+    let machines = follow::kept()
+        .view
+        .given
+        .values()
+        .map(|given| given.private)
+        .collect();
+    if let Err(error) = host::shut(&machines, &config.beside) {
+        tracing::warn!(
+            "until virtax runs, machines may leave under this worker's address: {error:#}"
+        );
     }
 }
 
@@ -160,6 +313,8 @@ pub fn write_json(path: &str, what: &impl serde::Serialize) -> anyhow::Result<()
 fn leads_the_workers(config: &Config, view: &View, lives: &Lives) -> bool {
     let now = Instant::now();
     config.role == Role::Worker
+        // Until then it would take itself for the only one there.
+        && lives.has_listened(now)
         && view
             .nodes
             .iter()
@@ -174,7 +329,7 @@ fn watched(config: &Config, view: &View, lives: &Lives) -> Watch {
         there: view
             .nodes
             .iter()
-            .filter(|node| lives.is_there(&node.name, now))
+            .filter(|node| node.name == config.name || lives.is_there(&node.name, now))
             .map(|node| node.name.clone())
             .collect(),
     }

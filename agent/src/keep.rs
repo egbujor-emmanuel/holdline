@@ -20,8 +20,6 @@ use crate::queue::Queue;
 pub const OF: &str = "holdline-of";
 pub const ON: &str = "holdline-on";
 pub const TAKING: &str = "holdline-taking";
-/// What the machine's copy is to be, written there before the machine is removed.
-pub const PLAN: &str = "holdline-plan";
 
 const NAME: &str = "holdline";
 const PATIENCE: Duration = Duration::from_secs(20);
@@ -169,7 +167,11 @@ async fn point_of(client: &Client, kept: &Kept) -> anyhow::Result<PointId> {
         .wait()
         .await?;
     match point.state {
-        PointState::Ready => Ok(point.id),
+        PointState::Ready if point.doubtful.is_none() => Ok(point.id),
+        PointState::Ready => {
+            let _ = client.point(point.id).remove().await;
+            bail!("virtax does not vouch for the point it took")
+        }
         PointState::Failed { why } => {
             let _ = client.point(point.id).remove().await;
             bail!("{why}")
