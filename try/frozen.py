@@ -1,11 +1,13 @@
 """Not a trial for main: does a machine that is moved and copied over and over ever stand still for good?
 
 `kept`: Holdline keeps it and takes the points. `alone`: Holdline is off, and the points are taken here, one after another.
+`memory`: Holdline is off, no points, only moves, one soon after another, and `witness.c` runs in the machine.
 `quiet`: as `kept`, but the machine takes back that it wants to be told of each point by a non-maskable interrupt.
 Every answer is asked for from outside at the machine's own public port. If none comes for 20 s, everything the server can say
 of the machine is written down.
 """
 
+import base64
 import subprocess
 import sys
 import threading
@@ -65,7 +67,8 @@ def look(machine: str, port: dict) -> None:
 
 
 def main() -> int:
-    kept, quietly = sys.argv[1] != "alone", sys.argv[1] == "quiet"
+    memory = sys.argv[1] == "memory"
+    kept, quietly = sys.argv[1] not in ("alone", "memory"), sys.argv[1] == "quiet"
     Outside()  # what it downloads from
     code = (HERE / "inside.py").read_text()
     again = "def forever(what, n):\n    while True:\n        try:\n            what(n)\n        except OSError:\n            pass\n        time.sleep(0.2)\n\n\nthreading.Thread(target=greet"
@@ -73,6 +76,15 @@ def main() -> int:
     code = code.replace("target=tick, args=(n,)", "target=forever, args=(tick, n)").replace("target=load, args=(n,)", "target=forever, args=(load, n)")
     if quietly:  # `knows` in virtax's page (worker/vmm/src/vm/comeback.rs), which its module sets once as it loads
         code = "import mmap, os, struct\nm = mmap.mmap(os.open('/dev/mem', os.O_RDWR | os.O_SYNC), 4096, offset=0xd0000)\nprint('PAGE', m[:12], struct.unpack_from('<I', m, 96), flush=True)\nstruct.pack_into('<I', m, 96, 0)\nprint('PAGE now', struct.unpack_from('<I', m, 96), flush=True)\n" + code
+    if memory:
+        subprocess.run(["gcc", "-O2", "-static", "-nostdlib", "-ffreestanding", "-fno-stack-protector", "-fcf-protection=none", "-s", "-o", "/tmp/witness", str(HERE / "witness.c")], check=True)
+        here = subprocess.run(["timeout", "4", "/tmp/witness"], capture_output=True, text=True).stdout
+        say("on this computer itself, for 4 s:\n" + here[-400:])
+        if "off by" in here or "begins" not in here:
+            say("FROZEN memory FAILED: the witness itself is wrong")
+            return 1
+        program = base64.b64encode(open("/tmp/witness", "rb").read()).decode()
+        code = f"import base64, os, subprocess\nopen('/tmp/witness', 'wb').write(base64.b64decode('{program}'))\nos.chmod('/tmp/witness', 0o755)\nsubprocess.Popen(['/tmp/witness'])\n" + code
     machine = start("own", KEPT if kept else {}, "python3", "-c", code, "own", FAR)
     watch_console(machine, "/tmp/kernel")
     port = vx("port", "allocate", "ports", "tcp", "--to", f"{machine}:eth0:8000")
@@ -82,9 +94,9 @@ def main() -> int:
     said = subprocess.run(["timeout", "15", "vx", "machine", "logs", machine, "--tail", "10"], env=_env, capture_output=True, text=True)
     say("it says:", said.stdout, said.stderr)
     ended, count = threading.Event(), [0]
-    if not kept:
+    if not kept and not memory:
         threading.Thread(target=points_over_and_over, args=(machine, ended, count), daemon=True).start()
-    until, moves, worst = time.monotonic() + LASTS, 0, 0.0
+    until, moves, worst, told = time.monotonic() + (LASTS / 2 if memory else LASTS), 0, 0.0, set()
     while time.monotonic() < until:
         here = vx("machine", "get", machine)["on"]
         to = "worker-1" if here == "worker-0" else "worker-0"
@@ -100,7 +112,7 @@ def main() -> int:
             say(f"FROZEN {sys.argv[1]} FAILED: {moves} moves")
             return 1
         since = asked = time.monotonic()
-        while asked - since < 14:
+        while asked - since < (3 if memory else 14):
             begin = time.monotonic()
             if not wait_until(lambda: said_by(port, 3) == "own", 20):
                 ended.set()
@@ -111,9 +123,20 @@ def main() -> int:
             asked = time.monotonic()
             worst = max(worst, asked - begin)
             time.sleep(0.5)
+        if memory:
+            said = subprocess.run(["timeout", "15", "vx", "machine", "logs", machine, "--tail", "60"], env=_env, capture_output=True, text=True).stdout
+            new = [line for line in said.splitlines() if "WITNESS" in line and line not in told]
+            told.update(new)
+            if any("off by" in line or "SAW" in line for line in new):
+                say(f"move {moves}, to {to}, and the memory is not what the processor left:\n" + "\n".join(new))
         if moves % 10 == 0:
             say(f"{moves} moves, {count[0]} points, the longest wait for an answer {worst:.1f} s")
     ended.set()
+    if memory:
+        seen = [line for line in told if "SAW" in line]
+        say("the last it said:", *sorted(line for line in told if "at round" in line)[-1:])
+        say(f"FROZEN memory {'FAILED' if seen else 'PASSED'}: {moves} moves, {len(seen)} times the memory was not what the processor left")
+        return 1 if seen else 0
     say(f"FROZEN {sys.argv[1]} PASSED: {moves} moves, {count[0]} points, never still for 20 s, the longest wait {worst:.1f} s")
     return 0
 

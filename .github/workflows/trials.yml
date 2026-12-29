@@ -8,7 +8,7 @@ on:
         description: One trial, or all of them side by side
         type: choice
         default: server_lost
-        options: [server_lost, all, moved, cut_off, stalled, crowded, rough planned, rough stopped, rough removed, rough queued, rough copied, labels, first_packet, other_traffic, speed, cost, frozen kept, frozen alone, frozen quiet]
+        options: [server_lost, all, moved, cut_off, stalled, crowded, rough planned, rough stopped, rough removed, rough queued, rough copied, labels, first_packet, other_traffic, speed, cost, frozen kept, frozen alone, frozen quiet, frozen memory]
       times:
         description: How many times each
         default: "1"
