@@ -1,0 +1,206 @@
+//! Which nodes live, as this node hears it itself, and who carries what.
+//!
+//! Every agent tells every other that it lives, many times a second. Nodes
+//! need not agree: an address is replaced one to one and nothing is kept of a
+//! connection, so two ingress nodes that both carry an address for a moment
+//! do the same to every packet. Only the neighbours' ARP has to settle on one.
+
+use std::collections::HashMap;
+use std::net::Ipv4Addr;
+use std::time::{Duration, Instant, SystemTime};
+
+const TAG: usize = 16;
+const TIME: usize = 8;
+/// How far two nodes' clocks may differ before a beat is taken for a replay.
+const CLOCKS_DIFFER: Duration = Duration::from_secs(30);
+
+/// What says that a node lives: the time and its name, and with them the
+/// connections its kept machines have opened, under a key the nodes share.
+pub fn beat(key: &[u8; 32], name: &str, flows: &[u8], now: SystemTime) -> Vec<u8> {
+    let at = millis(now);
+    let mut bytes = Vec::with_capacity(TAG + TIME + 1 + name.len() + flows.len());
+    bytes.extend_from_slice(&[0; TAG]);
+    bytes.extend_from_slice(&at.to_be_bytes());
+    // A node's name in virtax is far shorter than this can say.
+    let name = &name.as_bytes()[..name.len().min(usize::from(u8::MAX))];
+    bytes.push(u8::try_from(name.len()).unwrap_or(u8::MAX));
+    bytes.extend_from_slice(name);
+    bytes.extend_from_slice(flows);
+    let tag = blake3::keyed_hash(key, &bytes[TAG..]);
+    bytes[..TAG].copy_from_slice(&tag.as_bytes()[..TAG]);
+    bytes
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct Heard<'b> {
+    pub name: &'b str,
+    pub at: u64,
+    pub flows: &'b [u8],
+}
+
+pub fn read<'b>(key: &[u8; 32], bytes: &'b [u8], now: SystemTime) -> Option<Heard<'b>> {
+    let (tag, said) = bytes.split_at_checked(TAG)?;
+    let whole: [u8; 32] = *blake3::keyed_hash(key, said).as_bytes();
+    // The comparison takes as long whichever byte differs.
+    let differs = tag.iter().zip(&whole).fold(0, |all, (a, b)| all | (a ^ b));
+    if differs != 0 {
+        return None;
+    }
+    let at = u64::from_be_bytes(said.get(..TIME)?.try_into().ok()?);
+    let (length, rest) = said.get(TIME..)?.split_first()?;
+    let (name, flows) = rest.split_at_checked(usize::from(*length))?;
+    let name = std::str::from_utf8(name).ok()?;
+    let apart = millis(now).abs_diff(at);
+    (u128::from(apart) <= CLOCKS_DIFFER.as_millis()).then_some(Heard { name, at, flows })
+}
+
+fn millis(at: SystemTime) -> u64 {
+    at.duration_since(SystemTime::UNIX_EPOCH)
+        .map_or(0, |since| u64::try_from(since.as_millis()).unwrap_or(u64::MAX))
+}
+
+#[derive(Clone, Copy, Debug)]
+struct Life {
+    since: Instant,
+    last: Instant,
+    at: u64,
+}
+
+/// The nodes this node has heard, and when.
+#[derive(Debug)]
+pub struct Lives {
+    gone_after: Duration,
+    back_after: Duration,
+    lives: HashMap<String, Life>,
+    started: Instant,
+}
+
+impl Lives {
+    /// A node silent for `gone_after` is gone. One that comes back is used
+    /// again once it has been heard for `back_after`, so that a node that
+    /// comes and goes does not take addresses with it each time.
+    pub fn new(gone_after: Duration, back_after: Duration, now: Instant) -> Self {
+        Self {
+            gone_after,
+            back_after,
+            lives: HashMap::new(),
+            started: now,
+        }
+    }
+
+    /// Notes a beat; one no newer than the last is a replay, and is not.
+    pub fn heard(&mut self, heard: &Heard<'_>, now: Instant) -> bool {
+        match self.lives.get_mut(heard.name) {
+            Some(life) if heard.at <= life.at => return false,
+            Some(life) => {
+                if now.duration_since(life.last) > self.gone_after {
+                    life.since = now;
+                }
+                life.last = now;
+                life.at = heard.at;
+            }
+            None => {
+                self.lives.insert(
+                    heard.name.to_owned(),
+                    Life {
+                        since: now,
+                        last: now,
+                        at: heard.at,
+                    },
+                );
+            }
+        }
+        true
+    }
+
+    pub fn is_there(&self, name: &str, now: Instant) -> bool {
+        self.lives.get(name).is_some_and(|life| {
+            now.duration_since(life.last) <= self.gone_after
+                && (now.duration_since(life.since) >= self.back_after
+                    // Those heard as this agent starts were there before it.
+                    || life.since.duration_since(self.started) < self.gone_after)
+        })
+    }
+}
+
+/// The ingress node of `there` that carries `address`: each node ranks them
+/// alike, and when one goes only the addresses it carried change hands.
+pub fn carrier<'n>(address: Ipv4Addr, there: impl IntoIterator<Item = &'n str>) -> Option<&'n str> {
+    there.into_iter().max_by_key(|name| {
+        let mut hasher = blake3::Hasher::new();
+        hasher.update(&address.octets());
+        hasher.update(name.as_bytes());
+        (*hasher.finalize().as_bytes(), *name)
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const KEY: [u8; 32] = [7; 32];
+    const GONE: Duration = Duration::from_millis(500);
+    const BACK: Duration = Duration::from_secs(3);
+
+    fn at(millis: u64) -> SystemTime {
+        SystemTime::UNIX_EPOCH + Duration::from_millis(1_800_000_000_000 + millis)
+    }
+
+    #[test]
+    fn a_beat_is_read_by_its_key_alone_and_whole() {
+        let bytes = beat(&KEY, "ingress-0", b"flows", at(0));
+        let heard = read(&KEY, &bytes, at(5)).expect("it is whole");
+        assert_eq!((heard.name, heard.flows), ("ingress-0", b"flows".as_slice()));
+        assert_eq!(read(&[8; 32], &bytes, at(5)), None);
+        for index in 0..bytes.len() {
+            let mut changed = bytes.clone();
+            changed[index] ^= 1;
+            assert_eq!(read(&KEY, &changed, at(5)), None, "byte {index}");
+            assert_eq!(read(&KEY, &bytes[..index], at(5)), None, "cut at {index}");
+        }
+    }
+
+    #[test]
+    fn an_old_beat_and_one_heard_before_are_not_taken() {
+        let bytes = beat(&KEY, "ingress-0", b"flows", at(0));
+        assert_eq!(read(&KEY, &bytes, at(31_000)), None);
+        let start = Instant::now();
+        let mut lives = Lives::new(GONE, BACK, start);
+        let heard = Heard { name: "ingress-0", at: 9, flows: &[] };
+        assert!(lives.heard(&heard, start));
+        assert!(!lives.heard(&heard, start + GONE));
+        assert!(!lives.is_there("ingress-0", start + GONE + Duration::from_millis(1)));
+    }
+
+    #[test]
+    fn a_node_that_comes_back_is_used_once_it_has_stayed() {
+        let start = Instant::now();
+        let mut lives = Lives::new(GONE, BACK, start);
+        lives.heard(&Heard { name: "a", at: 1, flows: &[] }, start);
+        assert!(lives.is_there("a", start));
+        let back = start + Duration::from_secs(10);
+        assert!(!lives.is_there("a", back));
+        for beat in 0..=30u32 {
+            let now = back + Duration::from_millis(100) * beat;
+            lives.heard(&Heard { name: "a", at: 2 + u64::from(beat), flows: &[] }, now);
+            assert_eq!(lives.is_there("a", now), beat == 30, "beat {beat}");
+        }
+    }
+
+    #[test]
+    fn a_node_that_goes_moves_its_own_addresses_and_no_other() {
+        let all = ["ingress-0", "ingress-1", "ingress-2"];
+        let addresses = (0..=255).map(|last| Ipv4Addr::new(203, 0, 113, last));
+        let mut carried = [0; 3];
+        for address in addresses {
+            let before = carrier(address, all).expect("one carries it");
+            carried[all.iter().position(|name| *name == before).expect("one of them")] += 1;
+            let after = carrier(address, all.into_iter().filter(|name| *name != "ingress-1"));
+            if before != "ingress-1" {
+                assert_eq!(after, Some(before));
+            }
+        }
+        assert!(carried.iter().all(|count| *count > 50), "{carried:?}");
+        assert_eq!(carrier(Ipv4Addr::LOCALHOST, []), None);
+    }
+}

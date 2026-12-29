@@ -1,0 +1,25 @@
+[package]
+name = "holdline"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+description = "Gives a virtax machine an outside address of its own, which it keeps wherever it runs"
+publish = false
+
+[dependencies]
+anyhow = "1"
+aya = "0.16"
+blake3 = "1"
+libc = "0.2"
+holdline-maps = { path = "../maps", features = ["user"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "net", "time", "signal", "sync"] }
+toml = "0.9"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+virtax = "0.1"
+virtax-network-maps = { git = "https://github.com/boxd-sh/virtax", rev = "16ab134f", features = ["user"] }
+
+[lints]
+workspace = true

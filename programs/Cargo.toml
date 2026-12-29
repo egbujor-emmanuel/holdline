@@ -1,0 +1,27 @@
+[workspace]
+
+[package]
+name = "holdline-programs"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-2.0-only"
+publish = false
+
+[dependencies]
+aya-ebpf = "0.3"
+holdline-maps = { path = "../maps" }
+virtax-network-maps = { git = "https://github.com/boxd-sh/virtax", rev = "16ab134f" }
+
+[[bin]]
+name = "holdline-programs"
+path = "src/main.rs"
+test = false
+bench = false
+
+[profile.release]
+debug = 2
+codegen-units = 1
+panic = "abort"
+
+[profile.dev]
+panic = "abort"

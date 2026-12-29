@@ -1,0 +1,105 @@
+//! What the host itself is told: on a worker, that what comes from a machine
+//! with an address of its own goes to `holdline0`, where `leave` waits, and not to
+//! the outside card under the worker's address.
+
+use std::collections::BTreeSet;
+use std::fmt::Write as _;
+use std::net::Ipv4Addr;
+
+use crate::command::{given, run};
+use crate::view::Block;
+
+pub const DEVICE: &str = "holdline0";
+/// The routing table, the rule's place and the mark: all this project's own.
+const TABLE: &str = "28535";
+const PLACE: &str = "1535";
+const MARK: &str = "0x686c";
+
+fn ip(words: &[&str]) -> anyhow::Result<String> {
+    run("ip", words)
+}
+
+/// The device, the route through it and the rule that sends the marked there.
+pub fn way_out(mtu: u16) -> anyhow::Result<()> {
+    let mtu = mtu.to_string();
+    if ip(&["link", "show", DEVICE]).is_err() {
+        ip(&["link", "add", DEVICE, "type", "dummy"])?;
+    }
+    ip(&["link", "set", DEVICE, "mtu", &mtu, "arp", "off", "up"])?;
+    ip(&["route", "replace", "default", "dev", DEVICE, "table", TABLE])?;
+    if !ip(&["rule", "show"])?.contains(MARK) {
+        ip(&["rule", "add", "fwmark", MARK, "lookup", TABLE, "priority", PLACE])?;
+    }
+    Ok(())
+}
+
+/// The rules that mark what comes from `machines` for anywhere but `beside`.
+/// It is kept out of the host's connection tracking, which would otherwise
+/// hold on this worker what is to outlive it.
+pub fn marking(machines: &BTreeSet<Ipv4Addr>, beside: &[Block]) -> String {
+    let joined = |all: Vec<String>| all.join(", ");
+    let mut text = String::from("table ip holdline {}\ndelete table ip holdline\ntable ip holdline {\n");
+    let machines = joined(machines.iter().map(ToString::to_string).collect());
+    let beside = joined(beside.iter().map(ToString::to_string).collect());
+    let set = |text: &mut String, name: &str, kind: &str, elements: &str| {
+        let elements = match elements {
+            "" => String::new(),
+            some => format!("\n    elements = {{ {some} }}"),
+        };
+        let _ = writeln!(text, "  set {name} {{\n    {kind}{elements}\n  }}");
+    };
+    set(&mut text, "machines", "type ipv4_addr", &machines);
+    set(
+        &mut text,
+        "beside",
+        "type ipv4_addr\n    flags interval\n    auto-merge",
+        &beside,
+    );
+    let _ = write!(
+        text,
+        "  chain from_machines {{\n    type filter hook prerouting priority raw; policy accept;\n    \
+         ip saddr @machines ip daddr != @beside meta mark set {MARK} notrack\n  }}\n}}\n"
+    );
+    text
+}
+
+pub fn mark(machines: &BTreeSet<Ipv4Addr>, beside: &[Block]) -> anyhow::Result<()> {
+    nft(&marking(machines, beside))
+}
+
+fn nft(rules: &str) -> anyhow::Result<()> {
+    given("nft", &["-f", "-"], rules).map(drop)
+}
+
+/// Takes back all of the above; machines leave under the worker's address
+/// again.
+pub fn undo() -> anyhow::Result<()> {
+    nft("table ip holdline {}\ndelete table ip holdline\n")?;
+    while ip(&["rule", "show"])?.contains(MARK) {
+        ip(&["rule", "del", "fwmark", MARK, "lookup", TABLE])?;
+    }
+    if ip(&["link", "show", DEVICE]).is_ok() {
+        ip(&["link", "del", DEVICE])?;
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_rules_name_each_machine_and_leave_out_what_is_beside() {
+        let machines = BTreeSet::from([Ipv4Addr::new(10, 96, 0, 2), Ipv4Addr::new(10, 96, 0, 9)]);
+        let beside = ["10.0.0.0/8".parse().expect("a block")];
+        let text = marking(&machines, &beside);
+        assert!(text.contains("elements = { 10.96.0.2, 10.96.0.9 }"));
+        assert!(text.contains("elements = { 10.0.0.0/8 }"));
+        assert!(text.contains("ip saddr @machines ip daddr != @beside meta mark set 0x686c notrack"));
+    }
+
+    #[test]
+    fn no_machine_makes_an_empty_set_and_not_an_empty_list() {
+        assert!(!marking(&BTreeSet::new(), &[]).contains("elements"));
+    }
+}
