@@ -44,6 +44,8 @@ An address stays when a server dies; the machine does not. The label `holdline-k
 2. When something waits, the agent ends an epoch and takes a point of the machine, memory and all.
 3. Once the point is safe in the pool, what waited when the epoch ended is let go. The point before it is removed.
 
+When to take the next point decides how fast such a machine is. After a point, the machine's memory is write-protected, and each page has to be copied when it is written to for the first time again. A machine that gets one point right after the other does nothing but copy pages: in the trials' cluster it got through less than a thousandth of its work. So the agent watches the machine's processors, which are threads on its server. Once all of them sleep, the machine has said what it had to say, and the point is taken at once: a quick answer stays quick. A machine that works on without a rest gets four times as long from point to point as a point takes, and 2 s at most.
+
 So everything anyone outside has ever seen of the machine is in a safe point. When its server is lost, the agent that leads the workers starts a copy from the newest one, with the same private address, disks, labels, public ports and host names. To the other end it is the same machine: whatever it had sent and nobody had seen, it sends again.
 
 Two of a machine must never speak at once. The rules for that:
@@ -86,6 +88,6 @@ Before the machine is removed, its name, labels, tags, public ports and host nam
 | [`maps/src`](../maps/src) | what the programs and the agent share |
 | [`agent/src/run.rs`](../agent/src/run.rs), [`follow.rs`](../agent/src/follow.rs), [`node.rs`](../agent/src/node.rs) | the agent's rounds, what it hears from the cluster, and what it does on its own node |
 | [`agent/src/view.rs`](../agent/src/view.rs) | who has which address, and what a worker does with a kept machine's tap (`stand`) |
-| [`agent/src/keep.rs`](../agent/src/keep.rs), [`queue.rs`](../agent/src/queue.rs) | points, over and over, and the queues |
+| [`agent/src/keep.rs`](../agent/src/keep.rs), [`pulse.rs`](../agent/src/pulse.rs), [`queue.rs`](../agent/src/queue.rs) | points, over and over; whether the machine rests; the queues |
 | [`agent/src/takeover.rs`](../agent/src/takeover.rs), [`seal.rs`](../agent/src/seal.rs), [`wake.rs`](../agent/src/wake.rs) | carrying a machine on, in steps that anyone can finish; the seal on what is written for it; stirring its connections |
 | [`agent/src/beats.rs`](../agent/src/beats.rs), [`flows.rs`](../agent/src/flows.rs) | who lives, who carries what, and which connections are open |
