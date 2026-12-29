@@ -3,6 +3,7 @@
 import hashlib
 import json
 import os
+import resource
 import socket
 import socketserver
 import subprocess
@@ -146,6 +147,7 @@ class Outside:
     """The far side. It holds its end of each connection open and never opens one itself."""
 
     def __init__(self) -> None:
+        resource.setrlimit(resource.RLIMIT_NOFILE, (4096, 4096))
         self.flows: list[Flow] = []
         self.sources: dict[str, set[str]] = {}  # of the new connection each machine makes every second
         outside = self

@@ -3,8 +3,8 @@
 The agent beside it is killed, and the next one finds a queue left of a machine long gone. The machine is moved live,
 the agent is killed there, its server loses power, and the agent that carries it on is killed half way through. The
 first word says when: `planned`, once it has written down what it is about to do; `stopped`, once it has stopped the lost
-machine and not removed it yet; `removed`, or nothing, once the lost machine is removed; `queued`, while it makes the queue that the copy's output is to wait in. Nothing here helps: this
-opens connections, breaks things and watches from outside.
+machine and not removed it yet; `removed`, or nothing, once the lost machine is removed; `queued`, while it makes the queue
+that the copy's output is to wait in. Nothing here helps: this opens connections, breaks things and watches from outside.
 """
 
 import socket
