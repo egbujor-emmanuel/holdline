@@ -19,6 +19,7 @@ const runs = [
   ['The node at the way out cut off', all('moved', 'the node with the address is cut off'), 'not on its way'],
   ['The node at the way out loses power', all('moved', 'the node with the address is lost'), 'not on its way'],
   ['Its server loses power', all('server_lost', back), '0 of 6 are left'],
+  ['Moved to and fro twelve times, then that', all('to_and_fro', back), ''],
   ['Its server cut off, and running on', all('cut_off', back), ''],
   ['virtax stops there, and goes on later', all('stalled', 'until all answer again'), ''],
   ...[['planned', 'noted its plan'], ['stopped', 'stopped the old one'], ['removed', 'removed the old one'], ['queued', 'made the copy']].map(([w, s]) => [`Rescuer killed once it has ${s}`, all(`rough-${w}`, half), '']),
