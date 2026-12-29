@@ -25,7 +25,7 @@ use virtax::{
 };
 
 use crate::cluster::{self, LABELS, OURS};
-use crate::keep::{ON, TAKING};
+use crate::keep::{ON, TAKING, is_ours};
 use crate::seal::{Carried, Has, Seal};
 use crate::view::{CARRIED, Given, KEEP, LABEL, Lost, Reserved};
 
@@ -523,7 +523,7 @@ async fn runs(client: &Client, made: &Machine) -> anyhow::Result<String> {
 /// carried on. Those that its owner took stay.
 async fn forget(client: &Client, machine: &MachineId) -> anyhow::Result<()> {
     let points = client.points().list().of(machine).await?;
-    for point in points.iter().filter(|point| point.labels.contains_key(ON)) {
+    for point in points.iter().filter(|point| is_ours(&point.labels)) {
         client
             .point(&point.id)
             .remove()

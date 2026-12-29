@@ -71,7 +71,7 @@ def main() -> int:
         "what was written on the second disk is there": on_the_disk == "on the disk\n",
         "the owner's own point is there": any(p["id"] == owners for p in points()),
         "no point of the agents' is left of the lost one": not [
-            p for p in points() if p["of"] == lost and "holdline-on" in p["labels"]
+            p for p in points() if p["of"] == lost and {"holdline-on", "holdline-past"} & p["labels"].keys()
         ],
         "no disk is left over": all(d["id"] in in_use for d in disks() if "holdline-for" in d["labels"]),
     }
