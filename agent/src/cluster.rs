@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::net::Ipv4Addr;
 
 use anyhow::Context;
-use virtax::{Api, ApiKey, Client, Health, Machine, Member};
+use virtax::{Api, ApiKey, Client, Health, Machine, Member, Shape};
 
 use crate::seal::{Carried, Seal};
 use crate::takeover;
@@ -50,7 +50,7 @@ pub fn asking(machines: &[Machine], seal: &Seal) -> Vec<Asking> {
                 id: machine.id.to_string(),
                 made: machine.made,
                 address: machine.labels.get(LABEL)?.clone(),
-                private: private(machine),
+                private: private(&machine.shape),
                 keep: takeover::is_kept(machine),
                 unfit: unfit(machine),
                 on: machine.on.as_ref().map(ToString::to_string),
@@ -84,16 +84,15 @@ pub fn plain(
     machines
         .iter()
         .filter(|machine| machine.on.as_ref().is_some_and(|on| on.to_string() == me))
-        .map(|machine| (private(machine), machine.id.to_string()))
+        .map(|machine| (private(&machine.shape), machine.id.to_string()))
         .filter_map(|(private, id)| Some((private?, id)))
         .filter(|(_, id)| !has.contains(id.as_str()))
         .collect()
 }
 
-/// The address of its first net device that has one.
-fn private(machine: &Machine) -> Option<Ipv4Addr> {
-    machine
-        .shape
+/// The address of the first net device that has one.
+pub fn private(shape: &Shape) -> Option<Ipv4Addr> {
+    shape
         .nets()
         .find_map(|net| net.address.as_ref()?.parse().ok())
 }

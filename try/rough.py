@@ -11,18 +11,15 @@ import socket
 import subprocess
 import sys
 import time
-from typing import Callable
 
 from common import KEPT, Outside, cut_power, kill_agent, log_of, machines, on, points, say, ssh, start_talking, verdict, vx, wait_until
 
-# The whole rescue takes about a second. So from its first word on the agent is stopped, and runs on for a moment at a time,
-# until what is to be seen from outside is there. Then it is killed where it stands.
-IN_STEPS = """sudo bash -c 'timeout 90 grep -qm1 "its server is lost" < <(journalctl -u holdline -f -n 0 -o cat) || exit
-agent=$(pidof holdline); kill -STOP $agent; echo stopped
-while read -r order; do
-  if [ $order = kill ]; then kill -KILL $agent; echo killed; exit; fi
-  kill -CONT $agent; kill -STOP $agent; echo stopped
-done; kill -CONT $agent'"""
+# The whole rescue takes about a second, and its steps a few milliseconds each. So what the cluster answers this one agent is
+# late from here on: a step that is done is seen at once from outside, and the agent takes the next one only when it hears so.
+LATE = "0.5s"
+ANSWER_LATE = f"""sudo sh -c 'tc qdisc del dev eth0 root 2>/dev/null; tc qdisc add dev eth0 root handle 1: prio bands 4 && tc qdisc add dev eth0 parent 1:4 netem delay {LATE} &&
+tc filter add dev eth0 parent 1: protocol ip u32 match ip dst 10.77.0.20/32 match ip sport 7400 0xffff flowid 1:4 && echo late'"""
+ANSWER_AT_ONCE = "sudo tc qdisc del dev eth0 root"
 # Watched on the node itself: the queue is made within a few milliseconds.
 KILL_AT_THE_QUEUE = """sudo sh -c 'agent=$(pidof holdline)
 until set -- /sys/class/net/hl*; [ -e "$1" ]; do :; done; kill -9 $agent; pkill -9 -x tc; pkill -9 -x ip; echo killed'"""
@@ -37,44 +34,33 @@ def greeted(port: dict) -> str:
         return repr(error)
 
 
+def stands(machine: str) -> str:
+    """How far the rescue has come: the last of its steps that is done."""
+    there = {m["id"]: m for m in machines()}
+    if machine not in there:
+        return "copied" if there else "removed"
+    if there[machine]["wanted"] != "running":
+        return "stopped"
+    return "planned" if any(p["labels"].get("holdline-taking") for p in points()) else "begun"
+
+
 class Rescuer:
     """The agent on worker-0, which is to be killed in the middle of a rescue."""
 
     def __init__(self) -> None:
-        self.steps = subprocess.Popen(ssh("worker-0", IN_STEPS), stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        late = on("ctl-0", ANSWER_LATE).strip()
+        kill = "read -r _; sudo systemctl kill -s KILL holdline; echo killed"
+        self.killer = subprocess.Popen(ssh("worker-0", kill), stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        say("what the cluster answers worker-0 is", late or "NOT late")
 
-    def _ordered(self, order: str) -> str:
-        print(order, file=self.steps.stdin, flush=True)
-        return self.steps.stdout.readline().strip()
-
-    def is_killed(self, at: Callable[[], bool]) -> bool:
-        began = self.steps.stdout.readline().strip() == "stopped"
-        for _ in range(2000 if began else 0):
-            if at():
-                return self._ordered("kill") == "killed"
-            self._ordered("step")
-        self.steps.stdin.close()
-        return False
-
-
-def is_stopped(machine: str) -> bool:
-    """Gives the order that comes next after the plan in the agent's place: its own two, to stop the machine and to remove
-    it, are a few milliseconds apart, too few to be seen from outside."""
-    try:
-        vx("machine", "stop", machine, "--force")
-    except SystemExit as refused:
-        say("the machine is not stopped:", refused)
-    return any(m["id"] == machine and m["wanted"] != "running" for m in machines())
-
-
-def moment(machine: str) -> Callable[[], bool]:
-    """When the agent that carries the machine on is to be killed."""
-    planned = lambda: any(p["labels"].get("holdline-taking") for p in points())  # noqa: E731
-    if "planned" in sys.argv:
-        return planned
-    if "stopped" in sys.argv:
-        return lambda: planned() and is_stopped(machine)
-    return lambda: all(m["id"] != machine for m in machines())
+    def is_killed(self, machine: str, when: str) -> bool:
+        """Whether it was killed with that step done and the next one not."""
+        wait_until(lambda: stands(machine) == when, 60, every=0)
+        killed, _ = self.killer.communicate("now\n")
+        found = stands(machine)
+        on("ctl-0", ANSWER_AT_ONCE)
+        say("when the agent that carries it on was killed, the lost machine was", found)
+        return "killed" in killed and found == when
 
 
 def main() -> int:
@@ -105,18 +91,20 @@ def main() -> int:
     then("the agent there is killed", begin, 7)
 
     begin = time.monotonic()
-    rescuer = None if "queued" in sys.argv else Rescuer()
+    when = sys.argv[1] if len(sys.argv) > 1 else "removed"
+    rescuer = None if when == "queued" else Rescuer()
     cut_power("worker-1")
     say("worker-1 loses power")
-    if rescuer is None:
-        in_time = "killed" in on("worker-0", KILL_AT_THE_QUEUE)
-    else:
-        in_time = rescuer.is_killed(moment(machine))
     # Killed too late it proves nothing: then the whole of it was done already.
-    in_time = in_time and "carried on" not in log_of("worker-0", 60)
+    if rescuer is None:
+        in_time = "killed" in on("worker-0", KILL_AT_THE_QUEUE) and "carried on" not in log_of("worker-0", 60)
+    else:
+        in_time = rescuer.is_killed(machine, when)
     say(f"the agent that carries it on is killed, {'in time' if in_time else 'TOO LATE'}; machines now:")
     say([(m["name"], m["phase"], f"to be {m['wanted']}") for m in machines()])
-    then("its server lost, its rescue killed half way", begin, 0, 45)
+    # From the copy on no connection is left to wake by itself, which TCP does only after half a minute or so.
+    wait_until(lambda: any(m["id"] != machine and m["phase"] == "running" for m in machines()), 45)
+    then("its server lost, its rescue killed half way", begin, 0, 10)
     then("after it", time.monotonic(), 6)
 
     there = greeted(port)

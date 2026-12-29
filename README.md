@@ -20,7 +20,15 @@ sudo try/run.sh all           # every trial below, a line for each
 `server_lost` starts two machines side by side. `own` has the two labels, `shared` is virtax as it is. Each opens six connections to a server outside, once and never again, and checks every byte. Then the server under both loses power:
 
 ```
-SERVER_LOST_OUTPUT
+  11.52 12 of 12 connections open, from own, shared
+  18.52 before                                own     6 of 6 connections go on, longest silence  1.12 s, seen from 203.0.113.50
+  18.52 before                                shared  6 of 6 connections go on, longest silence  0.14 s, seen from 10.77.0.20
+  18.53 worker-0 loses power, with both machines on it
+  27.60 the cluster says worker-0 is dead
+  31.01 from the cut until all answer again   own     6 of 6 connections go on, longest silence 12.38 s, seen from 203.0.113.50
+  31.01 from the cut until all answer again   shared  0 of 6 connections go on, longest silence 12.49 s, seen from 10.77.0.20
+  32.25 the ingress nodes kept 21 and 0 packets for own while it was away
+  39.71 SERVER LOST PASSED own held: True; virtax as it is broke: True
 ```
 
 No accounts, keys or addresses are needed: the outside is a network on the same machine. `sudo try/run.sh down` stops it all.
@@ -55,15 +63,35 @@ Every fault is real: the power of a virtual server is cut with `SIGKILL`, a cabl
 
 | Trial | What is broken | With Holdline | virtax as it is |
 |---|---|---|---|
-TRIALS_TABLE
+| `moved` | The machine is moved live, then the server it came from loses power | 6 of 6 go on, longest silence 0.8 s | the move is fine; 0 of 6 are left once the old server is gone |
+| | The node that carries the address is cut off from the cluster, though not from the outside | 6 of 6, 0.9 s | 0 of 6 |
+| | The node that carries it next loses power | 6 of 6, 0.9 s | 0 of 6 |
+| `server_lost` | The server under the machine loses power | 6 of 6, 12.4 and 14.0 s | 0 of 6, the machine is gone |
+| | The same with virtax's default wait of 30 s | 6 of 6, 28.4 and 28.7 s | 0 of 6, the machine is gone |
+| `cut_off` | The server is cut off and runs on, so there are two copies until the cable is back | 6 of 6, 6.2 s; the old copy sends nothing | |
+| `crowded` | The server is lost under a machine with 1,000 connections, 12 public ports, 20 labels and a second disk, while another machine waits for its address | 1,000 of 1,000, 19.9 s; all of it is there again | |
+| `rough` | The agent is killed, the machine moved live, the next agent killed, its server lost, and the agent that rescues it killed half way, at four different moments | 6 of 6 every time, 31.1 s at worst | |
+| `labels` | The labels are changed while it runs, and four machines take the same address in turn | nothing is lost, nobody inherits a thing | |
+| `first_packet` | Four machines send from their first instant | 0 of 1,255 packets under another address | |
 
-FOOTNOTE
+Silence is the longest any connection had to wait, and the worst of two rounds. Most of it after a lost server is virtax's own wait before it calls a server dead: 30 s unless you set `dead_after`. The trials set it to 10 s, except in the row that says otherwise.
 
 `other_traffic` checks what is not a plain TCP connection. Each of these works from the machine's own address: UDP, UDP and ping in pieces, traceroute, a link on the way that takes only 1,200 bytes, names, neighbours on the same network, and a public port of virtax's. What the egress rules deny is still denied, and a stranger who tries the address finds nothing.
 
 ## What it costs
 
-COSTS
+Measured on this same setup, where the servers are virtual machines inside a virtual machine, so take the ratios rather than the figures.
+
+| | virtax as it is | `holdline` | `holdline` and `holdline-keep`, under load |
+|---|---|---|---|
+| Round trip, median | 0.28 ms | 0.36 ms | |
+| Round trip, slowest 1 in 100 | 0.79 ms | 0.96 ms | |
+| One connection at full speed, in / out | 5.0 / 5.7 Gbit/s | 2.5 / 2.3 Gbit/s | |
+| Answers next to a steady download, median | 2 ms | | 424 ms |
+| The same, slowest 1 in 100 | 28 ms | | 803 ms |
+| Memory writes by a program that never rests | 100 % | | 47 % |
+
+An address of its own costs a trip through the tunnel. Being kept costs far more, because nothing leaves before a point that covers it is safe on another server. That is why it is a label of its own. Holdline takes a point as soon as something waits and the machine is at rest, and gives a machine that never rests four times as long to work as its last point took. It suits a worker that talks to a bank, not a database.
 
 ## What is new here
 

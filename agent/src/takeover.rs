@@ -21,10 +21,10 @@ use virtax::{
     Block, Client, DiskId, HostTarget, Machine, MachineId, Phase, Point, PointState, Target,
 };
 
-use crate::cluster::LABELS;
+use crate::cluster::{self, LABELS};
 use crate::keep::{ON, TAKING};
 use crate::seal::{Carried, Seal};
-use crate::view::{CARRIED, Given, KEEP, LABEL, Reserved};
+use crate::view::{CARRIED, Given, KEEP, LABEL, Lost, Reserved};
 
 /// What the machine's copy is to be, written on the point before the machine is
 /// removed: over as many labels as it takes, numbered from `holdline-plan-00`.
@@ -84,6 +84,7 @@ pub struct Planned {
     /// The point it is written on, and whether that is safe.
     point: virtax::PointId,
     ready: bool,
+    private: Option<Ipv4Addr>,
     plan: Plan,
 }
 
@@ -103,6 +104,7 @@ impl Planned {
             on: on.clone(),
             point: point.id.clone(),
             ready: point.state == PointState::Ready,
+            private: cluster::private(&point.shape),
             plan: serde_json::from_str(&parts[2]).ok()?,
         })
     }
@@ -175,7 +177,14 @@ pub fn reserved(planned: &[Planned], machines: &[Machine]) -> Reserved {
         .filter(|planned| machines.iter().all(|machine| machine.id != planned.of))
         .filter_map(|planned| {
             let address = planned.plan.labels.get(LABEL)?.parse().ok()?;
-            Some((address, planned.of.to_string()))
+            // Where another machine has its private address by now, a word of
+            // the lost one would be taken for a word of that one.
+            let has_it = |machine: &Machine| cluster::private(&machine.shape) == planned.private;
+            let lost = Lost {
+                machine: planned.of.to_string(),
+                private: planned.private.filter(|_| !machines.iter().any(has_it)),
+            };
+            Some((address, lost))
         })
         .collect()
 }
@@ -306,6 +315,7 @@ async fn begin(
     let planned = Planned {
         of: machine.id.clone(),
         on: from.to_owned(),
+        private: cluster::private(&point.shape),
         point: point.id,
         ready: true,
         plan,

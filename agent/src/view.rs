@@ -159,15 +159,23 @@ pub struct Refused {
     pub why: String,
 }
 
-/// The addresses of the lost machines that are being carried on, each with the
-/// machine whose copy it is for.
-pub type Reserved = BTreeMap<Ipv4Addr, String>;
+/// A machine that is removed and whose copy is not there yet.
+#[derive(Clone, Debug)]
+pub struct Lost {
+    pub machine: String,
+    /// None when another machine has it by now.
+    pub private: Option<Ipv4Addr>,
+}
+
+/// The addresses of the lost machines that are being carried on.
+pub type Reserved = BTreeMap<Ipv4Addr, Lost>;
 
 /// Gives each address to one machine: when several ask, to the one that has
 /// had it first, so that a later machine can never take a running one's, and
 /// every node, asked in any order, gives the same answer. Between a lost
 /// machine and its copy the address is `reserved`: one that waits for it does
-/// not get it then. A fork of a copy has the copy's labels, and so its place,
+/// not get it then, and it stays the lost machine's, which is on no worker: what
+/// comes for it goes on waiting. A fork of a copy has the copy's labels, and so its place,
 /// but was made after it.
 pub fn given(
     mut asking: Vec<Asking>,
@@ -204,13 +212,16 @@ pub fn given(
             continue;
         }
         if let Some(lost) = reserved.get(&address)
-            && machine.id != *lost
+            && machine.id != lost.machine
             && machine
                 .carried
                 .as_ref()
-                .is_none_or(|from| from.was != *lost)
+                .is_none_or(|from| from.was != lost.machine)
         {
-            refuse(format!("{address} is {lost}'s, which is being carried on"));
+            refuse(format!(
+                "{address} is {}'s, which is being carried on",
+                lost.machine
+            ));
             continue;
         }
         if let (true, Some(why)) = (machine.keep, machine.unfit) {
@@ -227,6 +238,17 @@ pub fn given(
                 carried: machine.carried.is_some(),
             },
         );
+    }
+    for (address, lost) in reserved {
+        if let Some(private) = lost.private {
+            given.entry(*address).or_insert_with(|| Given {
+                machine: lost.machine.clone(),
+                private,
+                keep: true,
+                on: None,
+                carried: false,
+            });
+        }
     }
     (given, refused)
 }
@@ -445,10 +467,22 @@ mod tests {
     #[test]
     fn while_a_machine_is_carried_on_its_address_is_its_copys_alone() {
         let address = "203.0.113.50";
-        let reserved =
-            Reserved::from([(address.parse().expect("an address"), "mch_lost".to_owned())]);
+        let reserved = |private: Option<&str>| {
+            let lost = Lost {
+                machine: "mch_lost".to_owned(),
+                private: private.map(|address| address.parse().expect("an address")),
+            };
+            Reserved::from([(address.parse().expect("an address"), lost)])
+        };
         let waits = asks("mch_a", 2, address, Some("10.96.0.3"));
-        assert!(holder(vec![waits.clone()], &reserved).is_empty());
+        assert!(holder(vec![waits.clone()], &reserved(None)).is_empty());
+        // Until the copy is there, what comes for it has somebody to wait for.
+        let reserved = reserved(Some("10.96.0.2"));
+        let (between, _) = given(vec![waits.clone()], &reserved, &pool());
+        let between: Vec<&Given> = between.values().collect();
+        assert_eq!(between.len(), 1);
+        assert_eq!(between[0].machine, "mch_lost");
+        assert_eq!((between[0].keep, &between[0].on), (true, &None));
         let copy = Asking {
             carried: Some(Carried {
                 was: "mch_lost".to_owned(),
