@@ -444,10 +444,15 @@ impl<'c> Node<'c> {
         {
             match host::device(held) {
                 None => self.free(private, word)?,
-                Some(_) => self.pass(private),
+                Some(_) => self.pass(private)?,
             }
         }
         let Some(tap) = tap else { return Ok(()) };
+        // One that was moved away can be brought back, to the tap it had.
+        if let Some(at) = self.passed.iter().position(|held| held.tap == tap) {
+            let held = self.passed.swap_remove(at);
+            self.taps.entry(private).or_insert(held);
+        }
         let held = self.taps.get(&private).map(|held| &held.whose);
         match stand(word, fresh, held, &self.config.name) {
             Stand::Free => self.free(private, word),
@@ -464,16 +469,20 @@ impl<'c> Node<'c> {
 
     /// Goes on holding a tap that virtax names no more, or not at this address,
     /// and lets nothing of it go any more.
-    fn pass(&mut self, private: Ipv4Addr) {
+    fn pass(&mut self, private: Ipv4Addr) -> anyhow::Result<()> {
         if let Some(mut held) = self.taps.remove(&private) {
             held.keeper = None;
+            // What it says elsewhere from now on no point from here covers.
+            let uncovered = held.queue.uncover();
             let machine = held.whose.as_deref().unwrap_or("one not known yet");
             tracing::info!(
                 machine,
                 "leaves this worker: it is held until its tap is gone"
             );
             self.passed.push(held);
+            uncovered?;
         }
+        Ok(())
     }
 
     /// Takes away what held a tap.
