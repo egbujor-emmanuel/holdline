@@ -24,15 +24,17 @@ flowchart LR
 ```
 
 - **On the way out**, virtax's program at the machine's tap runs first, as always. It drops what does not come from the machine's own address, applies the egress rules and notes each connection the machine opens. Only what it lets through is marked for Holdline by one `nftables` rule and one routing rule, both in tables of Holdline's own. An address is never a way round an egress rule.
-- **On the way in**, `door` turns the outside address back and sends the packet to the worker the machine is on now. `enter` gives it to the machine only if it belongs to a connection the machine opened, by virtax's own record of them, or is the answer to a ping or an error about something it sent. A stranger's packet ends there. A public port of virtax's on the same address keeps working.
+- **On the way in**, `door` turns the outside address back and sends the packet to the worker the machine is on now. `enter` gives it to the machine only if the machine asked for it: it belongs to a connection the machine opened, by virtax's own record of them, or it answers a ping of the machine's, or it is an error about a packet on one of these. Later pieces of a packet follow only a first piece that was let in. A stranger's packet ends there. A public port of virtax's on the same address keeps working.
 - **ICMP errors** quote the packet they are about. The address inside the quote is turned as well, so that "too big" and "time exceeded" reach the program they are for.
 - **Private networks** (`10.0.0.0/8` and the like, `beside` in the configuration) are left to virtax as before: they would not know the way back to a public address.
 
 ## Who carries an address
 
-Every agent sends a signed beat to every other ten times a second. An ingress node that has not been heard for 500 ms is gone; it is back once it has been heard for 3 s. All agents work out by themselves, with the same sum over the names of the nodes that are there (rendezvous hashing), which one carries an address. When it changes, the new one announces the address to its network three times. The one before answers for the address only under a lease in the packet program's own map, which runs out by itself if its agent stops.
+Every agent sends a signed beat to every other ten times a second. An ingress node that has not been heard for 500 ms is gone; it is back once it has been heard for 3 s. All agents work out by themselves, with the same sum over the names of the nodes that are there (rendezvous hashing), which one carries an address. When it changes, the new one announces the address to its network three times. The one before answers for the address only under a lease in the packet program's own map, which runs out by itself if its agent stops. An ingress node that hears nobody takes itself for the one cut off, and carries nothing.
 
-With no node to carry an address, the packet is dropped and counted. It never leaves under another address.
+With no node to carry an address, the packet is dropped and counted. It never leaves under another address. That holds from a server's boot on: before virtax is up, the agent marks the machines it last knew of.
+
+When two machines ask for one address, the one that has had it longest keeps it, and a machine that was carried on counts from its first start. While a machine is being carried on, its address waits for the copy. `holdline status` says which machine was refused, and why.
 
 ## Outliving its server
 
@@ -46,33 +48,44 @@ So everything anyone outside has ever seen of the machine is in a safe point. Wh
 
 Two of a machine must never speak at once. The rules for that:
 
-- The leading agent acts when virtax calls the worker dead **and** its beats have stopped. If they go on, it waits 15 s for the cluster to change its mind.
-- The lost machine is removed from the cluster **before** the point is chosen. From then on no new point of it can become safe, so nothing more can be let go there, even if its server lives on behind a broken cable.
-- A private address may go to another machine within a moment. So a held tap is named, and let go, only by what the cluster has answered since the tap was there. The agent hears of a new tap from the kernel and asks the cluster at once, so a machine that was moved does not wait for its turn.
+- The leading agent acts when virtax calls the worker dead **and** its beats have stopped. If they go on, it waits 15 s for the cluster to change its mind. An agent that has only just started leads nobody until it has listened.
+- The lost machine is removed from the cluster **before** the point is chosen. From then on no new point of it can become safe, so nothing more can be let go there, even if its server lives on behind a broken cable. A point that virtax itself has doubts about is not used.
+- A private address may go to another machine within a moment. So a held tap is named, and let go, only by what the cluster has answered since the tap was there. The agent hears of a new tap from the kernel and asks the cluster at once, so a machine that was moved does not wait for its turn. The tap of a machine that was kept until a moment ago is held before anyone has said whose it is.
 - A held tap stays held for as long as it exists. A server that comes back finds that its machine is no longer its to keep, and what the old machine says is never let go.
 - A server may come back before the machine is removed. The takeover is then called off, and the plan with it.
 - A takeover may be cut short too. All that the copy needs is written on the point before the machine is removed, and any agent that finds such a point finishes the work. Each step can be done twice without harm.
 
-While the server is silent, the other end of each connection asks again and again, and waits twice as long each time: after half a minute it may not ask again for another half. Two things keep the machine from sitting there unheard once it is back:
+### What the far ends say meanwhile
 
-- The ingress node that carries the address answers what it cannot deliver as a router does, with "host unreachable". TCP then does not double its wait (RFC 6069). The kernel writes these messages and limits how many.
-- Once the copy's first point is safe, the agent gives it one pair of empty segments per connection, outside any window, as if from the far end. TCP answers such a segment with where it stands (RFC 9293, 3.10.7.4). The answer is the machine's own, and the far end goes on when it hears it.
+While the server is silent, the far end of each connection asks again and again, and waits twice as long each time: after half a minute it may not ask again for another half. So the ingress node keeps what they say. `door` puts a copy of every TCP packet for a machine that is away into a queue on the node, for up to five minutes. When the machine speaks again, the queue is let out through the same program, to wherever the machine is now. TCP answers what it gets, late or twice, with where it stands, and both ends go on at once.
 
-The connections themselves live in the machine's memory. virtax's record of them lives on the worker, so the agents pass that record on in their beats, keep it on disk, and give it to the worker the copy starts on.
+A machine that began to be kept again without any of this, because its agent was replaced for example, is given one empty segment per connection, outside any window, as if from the far end. TCP answers that with where it stands as well (RFC 9293, 3.10.7.4). The answer is the machine's own, and it waits and leaves like all it sends.
 
-## What it asks of the servers
+### Which connections there are
 
-- **Time.** virtax calls a worker dead `dead_after` after its last report, 30 s unless the cluster says otherwise, and workers report every 10 s. That wait is most of the silence when a server dies.
-- **Memory.** Each point is one more layer of the copy's memory. virtax counts a layer as at least 64 MiB and merges them past 32, so leave the machine's memory and 2 GiB more free on the server that is to take it over.
+The connections live in the machine's memory, but virtax's record of what the machine opened lives on the worker, and is lost with it. So `hold` notes each connection at the tap before its first packet has left, and when it has ended. The worker tells the other agents which ones are open, as a whole, each time that changes and once a second. The agents keep the list on disk, and the worker the copy starts on gives it to virtax before the copy's first packet comes.
+
+### A plan that others can finish
+
+Before the machine is removed, its name, labels, tags, public ports and host names are written on the point, over as many labels as it takes (virtax allows 255 characters in each). A label can be written by anyone the cluster lets label things, so the plan is sealed with a key made from the one the agents share, and so is the label that says whose copy a machine is. A plan without a good seal is not one. If a machine has more to it than the labels of a point can hold, the agent keeps the plan in its own memory and says so in its log.
+
+## What it asks of your cluster
+
+- **Time.** virtax calls a worker dead `dead_after` after its last report, 30 s unless the cluster says otherwise, and workers report every 10 s. That wait is most of the silence when a server dies. Clocks more than 30 s apart are reported in the log: a beat from too long ago is not believed.
+- **Memory.** Each point is one more layer of the copy's memory. virtax counts a layer as at least 64 MiB and merges them past 32, so leave the machine's memory and 2 GiB more free on the server that is to take it over. What an ingress node keeps for machines that are away is 64 MiB at most, all of them together.
+- **One loss at a time.** A copy is safe again once its own first point is, a moment after it starts. Until then there is no newer point than the one it started from.
+- **One net device.** The address is that of the machine's first net device. A machine with more than one, or with all 64 labels in use, can have an address but cannot be kept. If it asks to be, it is refused, and `holdline status` says why.
+- **Disks.** The copy gets disks of its own, made from the point. Those of the lost machine stay for you to look at and remove, as virtax leaves them.
+- **Trust.** Every agent needs an API key to follow the cluster and the leading one to carry a machine on, so there is one on each node, in a file only root can read. Whoever may label a machine may ask for any free address in the block you gave Holdline. Beats and lists are signed with a key the installer makes, and an old one played back is not believed.
 
 ## The code
 
 | | |
 |---|---|
-| [`programs/src`](../programs/src) | the packet programs: `worker.rs` (leave, enter), `door.rs` (cross, door), `hold.rs` (hold, let go), `packet.rs` (one address for another, with every checksum) |
+| [`programs/src`](../programs/src) | the packet programs: `worker.rs` (leave, enter), `door.rs` (cross, door, again), `hold.rs` (hold, let go), `packet.rs` (one address for another, with every checksum) |
 | [`maps/src`](../maps/src) | what the programs and the agent share |
 | [`agent/src/run.rs`](../agent/src/run.rs), [`follow.rs`](../agent/src/follow.rs), [`node.rs`](../agent/src/node.rs) | the agent's rounds, what it hears from the cluster, and what it does on its own node |
 | [`agent/src/view.rs`](../agent/src/view.rs) | who has which address, and what a worker does with a kept machine's tap (`stand`) |
-| [`agent/src/keep.rs`](../agent/src/keep.rs), [`queue.rs`](../agent/src/queue.rs) | points, over and over, and the queue |
-| [`agent/src/takeover.rs`](../agent/src/takeover.rs), [`wake.rs`](../agent/src/wake.rs) | carrying a machine on, in steps that anyone can finish, and stirring its connections |
+| [`agent/src/keep.rs`](../agent/src/keep.rs), [`queue.rs`](../agent/src/queue.rs) | points, over and over, and the queues |
+| [`agent/src/takeover.rs`](../agent/src/takeover.rs), [`seal.rs`](../agent/src/seal.rs), [`wake.rs`](../agent/src/wake.rs) | carrying a machine on, in steps that anyone can finish; the seal on what is written for it; stirring its connections |
 | [`agent/src/beats.rs`](../agent/src/beats.rs), [`flows.rs`](../agent/src/flows.rs) | who lives, who carries what, and which connections are open |

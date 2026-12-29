@@ -42,7 +42,8 @@ STATUS_OUTPUT
 To put it on a cluster of your own, with `vx`, `jq` and `ssh` on your side:
 
 ```sh
-sudo try/cluster/tools.sh && cargo build --release --locked
+try/cluster/tools.sh          # Rust and the eBPF linker, for you alone; missing packages by sudo
+PATH=$HOME/.cargo/bin:$PATH cargo build --release --locked
 install/install.sh up --api 10.0.0.1 --key api-key --card eth1 --addresses 198.51.100.48/28
 ```
 
@@ -69,7 +70,8 @@ COSTS
 - **The connections a machine opens itself.** virtax keeps connections that come in through a move. Those that go out are tied to the worker they were opened on, and end with it. Holdline changes one address for one other and never a port, so no server has anything to remember, and any server can take over in the middle of a connection.
 - **An address that belongs to the machine**, not to the server under it, and moves between ingress nodes by itself within a second.
 - **Output that waits at the tap, before virtax sees it.** A kept machine's packets are let go only when a point that covers them is safe. That idea is Remus's (NSDI 2008). New is that it is made of virtax's own points, on an unmodified virtax, and holds for connections to servers that have never heard of virtax.
-- **A takeover that can be cut short anywhere.** The plan is written on the point itself. `rough` kills the rescuing agent in the middle of its work, and another finishes it.
+- **An ingress node that keeps what the far ends say** while a machine is away, and lets it out when the machine is back. TCP asks twice as rarely each time it gets no answer, so a connection that was silent for 30 s would otherwise stay silent for up to another 30.
+- **A takeover that can be cut short anywhere.** The plan is written on the point itself, and sealed. `rough` kills the rescuing agent in the middle of its work, and another finishes it.
 
 [How it works](docs/how-it-works.md) has the path of a packet, the rules that keep two copies from ever speaking at once, and what to leave free on your servers.
 
