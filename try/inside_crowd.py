@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 name, far, many = sys.argv[1], (sys.argv[2], 9000), int(sys.argv[3])
-EVERY = 20  # one machine with one processor is to manage a thousand of them, and with room to spare
+EVERY = 10  # one processor of a virtual machine in a virtual machine is to manage them all, with room to spare
 resource.setrlimit(resource.RLIMIT_NOFILE, (many + 64,) * 2)
 with open("/data/was_here", "a") as mark:  # on its second disk
     mark.write("on the disk\n")

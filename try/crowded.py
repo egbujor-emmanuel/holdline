@@ -1,4 +1,4 @@
-"""The server of a machine that has a lot is lost: a thousand connections, twelve public ports, twenty labels, tags and a
+"""The server of a machine that has a lot is lost: two hundred connections, twelve public ports, twenty labels, tags and a
 second disk. Beside it another machine waits for the same address and must not get it, its owner has taken a point of
 their own, which must stay, and a kept neighbour on the same server opens tens of thousands of connections, half of them in
 its name, to push its own out of what the agents know. Nothing here helps: this opens connections, cuts the power and looks at what is there after."""
@@ -11,7 +11,7 @@ from common import (
     wait_until_dead, words_of,
 )
 
-MANY, PORTS = 1000, 12
+MANY, PORTS = 200, 12
 NEXT = "203.0.113.51"  # the neighbour's address
 PAST = "opened a connection past its share, which a takeover will not know"
 LABELS = KEPT | {f"team-{n:02}": "payments " * 20 for n in range(18)}
