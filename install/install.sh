@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+# Puts Holdline on every worker and ingress node of a virtax cluster, or takes it off again. virtax itself is not touched.
+#
+#   ./install.sh up   --api ADDRESS --key FILE --addresses BLOCK --card CARD [--binary FILE] [--ssh-config FILE]
+#   ./install.sh down --api ADDRESS --key FILE [--ssh-config FILE]
+#
+#   --api         the cluster's API, as `vx login --api` takes it
+#   --key         a file with an API key
+#   --addresses   the outside addresses to give out, such as 203.0.113.48/28: routed to, or on the link of, every ingress node
+#   --card        the ingress nodes' card to the outside, such as eth1
+#   --binary      the program, target/release/holdline unless given
+#   --ssh-config  a file for `ssh -F`: how to reach the nodes, as a user who may sudo
+#
+# Needs `vx`, `jq` and `ssh` here; systemd, nft, iproute2 and kernel 6.6 or later on the nodes, as virtax does.
+set -euo pipefail
+usage() { sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+mode=${1:-}; [ "$mode" = up ] || [ "$mode" = down ] || usage; shift
+here=$(cd "$(dirname "$0")/.." && pwd); binary=$here/target/release/holdline; api='' key='' addresses='' card='' ssh=(ssh -o BatchMode=yes)
+while [ $# -gt 0 ]; do
+  [ $# -ge 2 ] || usage
+  case $1 in
+    --api) api=$2;; --key) key=$2;; --addresses) addresses=$2;; --card) card=$2;; --binary) binary=$2;; --ssh-config) ssh+=(-F "$2");;
+    *) usage;;
+  esac; shift 2
+done
+[ -n "$api" ] && [ -r "$key" ] || usage
+if [ "$mode" = up ]; then [ -n "$addresses" ] && [ -n "$card" ] || usage; [ -x "$binary" ] || { echo "$binary is not there: cargo build --release"; exit 1; }; fi
+
+nodes=$(VIRTAX_API=$api VIRTAX_API_KEY=$(cat "$key") vx --json node list | jq -r '.members[] | select(.kind == "worker" or .kind == "ingress") | "\(.name) \(.at) \(.kind)"')
+[ -n "$nodes" ] || { echo "the cluster has no nodes"; exit 1; }
+
+# One secret for all agents: the one a node has already, so that adding a node does not cut off the others.
+secret=''
+if [ "$mode" = up ]; then
+  while read -r _ at _; do
+    secret=$("${ssh[@]}" -n "$at" 'sudo cat /etc/holdline/shared.key 2>/dev/null' || true); [ -z "$secret" ] || break
+  done <<< "$nodes"
+  [ -n "$secret" ] || secret=$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')
+fi
+
+up() { # name address kind
+  "${ssh[@]}" "$2" 'sudo install -m 755 /dev/stdin /usr/local/bin/holdline.new && sudo mv /usr/local/bin/holdline.new /usr/local/bin/holdline && sudo install -d -m 700 /etc/holdline' < "$binary"
+  "${ssh[@]}" "$2" 'sudo install -m 600 /dev/stdin /etc/holdline/shared.key' <<< "$secret"
+  "${ssh[@]}" "$2" 'sudo install -m 600 /dev/stdin /etc/holdline/api.key' < "$key"
+  { echo "name = \"$1\""; echo "role = \"$3\""; echo "at = \"$2\""; [ "$3" = worker ] || echo "card = \"$card\""
+    echo "api = \"$api\""; echo 'api_key = "/etc/holdline/api.key"'; echo 'shared_key = "/etc/holdline/shared.key"'; echo "addresses = [\"$addresses\"]"
+  } | "${ssh[@]}" "$2" 'sudo install -m 600 /dev/stdin /etc/holdline/holdline.toml'
+  "${ssh[@]}" "$2" 'sudo install -m 644 /dev/stdin /etc/systemd/system/holdline.service && sudo systemctl daemon-reload && sudo systemctl enable -q holdline && sudo systemctl restart holdline' < "$here/install/holdline.service"
+  "${ssh[@]}" -n "$2" 'for i in $(seq 50); do sudo test -e /run/holdline/state.json && sudo find /run/holdline/state.json -newermt "-2 seconds" | grep -q . && exit 0; sleep 0.2; done; sudo journalctl -u holdline -n 5 --no-pager -o cat; exit 1' && echo "$1: up"
+}
+down() {
+  "${ssh[@]}" -n "$2" 'sudo systemctl disable -q --now holdline 2>/dev/null; if [ -x /usr/local/bin/holdline ]; then sudo holdline undo; fi; sudo rm -rf /etc/systemd/system/holdline.service /etc/holdline /var/lib/holdline /run/holdline /usr/local/bin/holdline; sudo systemctl daemon-reload' && echo "$1: off"
+}
+failed=0; jobs=()
+while read -r name at kind; do "$mode" "$name" "$at" "$kind" & jobs+=($!); done <<< "$nodes"
+for job in "${jobs[@]}"; do wait "$job" || failed=1; done
+exit $failed

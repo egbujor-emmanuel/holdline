@@ -11,6 +11,7 @@ mod keep;
 mod programs;
 mod queue;
 mod run;
+mod state;
 mod takeover;
 mod view;
 
@@ -22,7 +23,7 @@ const FILE: &str = "/etc/holdline/holdline.toml";
 
 const USAGE: &str = "\
 holdline run [FILE]    keep this node's part (FILE is /etc/holdline/holdline.toml unless given)
-holdline status        what became of the packets on this node
+holdline status        who has which address, and what became of the packets on this node
 holdline undo          take everything of holdline's off this node";
 
 fn main() -> anyhow::Result<()> {
@@ -39,6 +40,7 @@ fn main() -> anyhow::Result<()> {
         ["run"] => run::run(&config::Config::read(&PathBuf::from(FILE))?),
         ["run", file] => run::run(&config::Config::read(&PathBuf::from(file))?),
         ["status"] => {
+            println!("{}", state::read()?.told(std::time::SystemTime::now()));
             for (what, count) in programs::counts()? {
                 println!("{count:>12}  {what}");
             }

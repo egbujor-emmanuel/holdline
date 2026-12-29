@@ -23,7 +23,7 @@ use crate::keep::{Keeper, Kept, forget_points};
 use crate::programs::{self, Programs};
 use crate::queue::Queue;
 use crate::view::{Given, Refused, Role, Stand, View, Whose, given, stand};
-use crate::{cluster, host, takeover};
+use crate::{cluster, host, state, takeover};
 
 const PORT: u16 = 7477;
 /// How often the cluster is asked what is wanted.
@@ -54,6 +54,7 @@ pub async fn run(config: &Config) -> anyhow::Result<()> {
             .with_context(|| format!("{}:{PORT} is not to be had", config.at))?,
     );
     let (tell, mut told) = watch::channel(kept());
+    let (refuse, refused) = watch::channel(Vec::new());
     let (lead, leads) = watch::channel(Watch::default());
     tokio::spawn(
         Following {
@@ -63,7 +64,7 @@ pub async fn run(config: &Config) -> anyhow::Result<()> {
             under_way: Arc::default(),
             given_up: GivenUp::default(),
         }
-        .follow(tell),
+        .follow(tell, refuse),
     );
     let mut known = Flows::restored(&std::fs::read(KNOWN).unwrap_or_default(), Instant::now());
     let mut saved = known.saved();
@@ -85,6 +86,10 @@ pub async fn run(config: &Config) -> anyhow::Result<()> {
                 }
             }
             _ = save.tick() => {
+                let state = node.state(&told.borrow(), &lives, &refused.borrow());
+                if let Err(error) = serde_json::to_vec(&state).map_err(Into::into).and_then(|state| write(state::FILE, &state)) {
+                    tracing::warn!("what this agent says of itself is not written: {error:#}");
+                }
                 let now = known.saved();
                 if now != saved {
                     if let Err(error) = write(KNOWN, &now) {
@@ -245,7 +250,7 @@ struct Following {
 
 impl Following {
     /// While the cluster does not answer, what it last said stands.
-    async fn follow(mut self, tell: watch::Sender<View>) {
+    async fn follow(mut self, tell: watch::Sender<View>, refuse: watch::Sender<Vec<Refused>>) {
         let Ok(client) = self.client.wait_for(Option::is_some).await.map(|client| client.clone())
         else {
             return;
@@ -262,6 +267,7 @@ impl Following {
                     for refused in refused.iter().filter(|new| !refused_before.contains(new)) {
                         tracing::warn!(machine = %refused.id, "has no address of its own: {}", refused.why);
                     }
+                    let _ = refuse.send(refused.clone());
                     refused_before = refused;
                     let changed = tell.send_if_modified(|told| {
                         let changed = *told != view;
@@ -428,6 +434,40 @@ impl<'c> Node<'c> {
         match self.config.role {
             Role::Worker => self.settle_worker(view, &there, known),
             Role::Ingress => self.settle_ingress(view),
+        }
+    }
+
+    fn state(&self, view: &View, lives: &Lives, refused: &[Refused]) -> state::State {
+        let now = Instant::now();
+        let age = |given: &Given| {
+            let since = self.taps.get(&given.private)?.keeper.as_ref()?.safe_since()?;
+            u64::try_from(now.duration_since(since).as_millis()).ok()
+        };
+        state::State {
+            at: SystemTime::now(),
+            node: self.config.name.clone(),
+            others: view
+                .nodes
+                .iter()
+                .filter(|node| node.name != self.config.name)
+                .map(|node| (node.name.clone(), lives.is_there(&node.name, now)))
+                .collect(),
+            addresses: view
+                .given
+                .iter()
+                .map(|(address, given)| state::Address {
+                    address: *address,
+                    machine: given.machine.clone(),
+                    on: given.on.clone(),
+                    carrier: self.carriers.get(address).cloned().flatten(),
+                    keep: given.keep,
+                    safe_ms: age(given),
+                })
+                .collect(),
+            refused: refused
+                .iter()
+                .map(|refused| (refused.id.clone(), refused.why.clone()))
+                .collect(),
         }
     }
 

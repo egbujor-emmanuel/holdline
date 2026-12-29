@@ -5,6 +5,7 @@
 //! outside what a copy of it would not know.
 
 use std::net::Ipv4Addr;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, bail};
@@ -42,6 +43,7 @@ pub struct Kept {
 /// Keeping goes on until this is dropped.
 pub struct Keeper {
     pub kept: Kept,
+    safe: Arc<Mutex<Option<Instant>>>,
     task: JoinHandle<()>,
 }
 
@@ -54,12 +56,18 @@ impl Drop for Keeper {
 impl Keeper {
     /// Begins to keep a machine whose output waits in `queue` already.
     pub fn start(client: Client, kept: Kept, queue: Queue) -> Self {
-        let task = tokio::spawn(keep(client, kept.clone(), queue));
-        Self { kept, task }
+        let safe = Arc::default();
+        let task = tokio::spawn(keep(client, kept.clone(), queue, Arc::clone(&safe)));
+        Self { kept, safe, task }
+    }
+
+    /// Since when the newest safe point has been taken, when there is one.
+    pub fn safe_since(&self) -> Option<Instant> {
+        *self.safe.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
 
-async fn keep(client: Client, kept: Kept, queue: Queue) {
+async fn keep(client: Client, kept: Kept, queue: Queue, last_safe: Arc<Mutex<Option<Instant>>>) {
     // A point from before covers less than what has been sent since, unheld:
     // no takeover may begin from one.
     until_done(&kept, "its older points are not removed", || {
@@ -93,6 +101,7 @@ async fn keep(client: Client, kept: Kept, queue: Queue) {
         })
         .await;
         let safe = round.elapsed();
+        *last_safe.lock().unwrap_or_else(PoisonError::into_inner) = Some(round);
         until_done(&kept, "what it sent is not let go", async || {
             block_in_place(|| queue.let_go())
         })
