@@ -70,6 +70,9 @@ pub struct Given {
     /// The worker it runs on, as the cluster has it.
     #[serde(default)]
     pub on: Option<String>,
+    /// The worker it is being moved to.
+    #[serde(default)]
+    pub to: Option<String>,
     /// Whether it was carried on from a server that was lost, and so has
     /// connections open that this cluster's workers never saw opened.
     #[serde(default)]
@@ -144,6 +147,7 @@ pub struct Asking {
     /// Why it cannot be kept, if it cannot.
     pub unfit: Option<String>,
     pub on: Option<String>,
+    pub to: Option<String>,
     /// The machine it was carried on from, by the agents' own word.
     pub carried: Option<Carried>,
     /// Since when it has had its address, by the agents' own word.
@@ -269,6 +273,7 @@ pub fn given(
                 private,
                 keep,
                 on: machine.on,
+                to: machine.to,
                 carried: machine.carried.is_some(),
             },
         );
@@ -280,6 +285,7 @@ pub fn given(
                 private,
                 keep: true,
                 on: None,
+                to: None,
                 carried: false,
             });
         }
@@ -350,6 +356,7 @@ mod tests {
             keep: false,
             unfit: None,
             on: None,
+            to: None,
             carried: None,
             has: None,
         }
@@ -365,6 +372,7 @@ mod tests {
             private: Ipv4Addr::new(10, 96, 0, 2),
             keep,
             on: Some(on.to_owned()),
+            to: None,
             carried: false,
         }
     }

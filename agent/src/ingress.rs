@@ -195,6 +195,7 @@ mod tests {
             private: PRIVATE,
             keep,
             on: Some("w-0".to_owned()),
+            to: None,
             carried: false,
         };
         View {

@@ -68,6 +68,7 @@ pub fn asking(machines: &[Machine], apart: &BTreeSet<NetworkId>, seal: &Seal) ->
                 keep: takeover::is_kept(machine),
                 unfit: unfit(machine),
                 on: machine.on.as_ref().map(ToString::to_string),
+                to: machine.moving.as_ref().map(ToString::to_string),
                 carried: Carried::of(seal, machine),
                 has: Has::of(seal, machine),
             })

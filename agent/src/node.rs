@@ -96,6 +96,8 @@ pub struct Node<'c> {
     /// On an ingress node, its part.
     ingress: Option<Ingress>,
     looked: Instant,
+    /// Whether a machine here waits for the cluster to name it.
+    asks: bool,
 }
 
 impl<'c> Node<'c> {
@@ -128,6 +130,7 @@ impl<'c> Node<'c> {
             carriers: BTreeMap::new(),
             ingress,
             looked: Instant::now(),
+            asks: false,
         };
         if config.role == Role::Worker {
             node.take_up()?;
@@ -323,7 +326,15 @@ impl<'c> Node<'c> {
                 self.marked = None;
             }
         }
-        machines.retain(|private, _| !self.is_unnamed(*private, asked));
+        let awaited = |given: &&Given| given.to.as_deref() == Some(self.config.name.as_str());
+        let coming: BTreeSet<Ipv4Addr> = view
+            .given
+            .values()
+            .filter(awaited)
+            .map(|given| given.private)
+            .collect();
+        machines.retain(|private, _| coming.contains(private) || !self.is_unnamed(*private, asked));
+        self.asks = machines.len() < marked.len();
         self.programs.set_machines(&machines)?;
         if self.marked.as_ref() != Some(&marked) {
             host::mark(&marked, &self.config.beside)?;
@@ -374,6 +385,8 @@ impl<'c> Node<'c> {
     /// Whether the tap at this address came after the cluster's last word: it may
     /// be of a new machine, at the address of one that is gone. The next word is
     /// asked for at once, and until it comes what the machine sends is dropped.
+    /// One that the word before said was on its way here is none of these: its
+    /// address is not free while it moves.
     fn is_unnamed(&self, private: Ipv4Addr, asked: Option<Instant>) -> bool {
         let since = self.seen.get(&private).map(|(_, since)| *since);
         since.is_some_and(|since| match (asked, self.began) {
@@ -382,16 +395,17 @@ impl<'c> Node<'c> {
         })
     }
 
-    /// Whether a machine has just come here that is held until the cluster says
-    /// whose it is to keep. One that is still held later is an old copy.
+    /// Whether a machine has just come here that is held, or silent, until the
+    /// cluster says whose it is. One that is still held later is an old copy.
     pub fn waits_for_word(&self) -> bool {
-        self.taps.iter().any(|(private, held)| {
-            held.keeper.is_none()
-                && self
-                    .seen
-                    .get(private)
-                    .is_some_and(|(_, since)| since.elapsed() < COMES)
-        })
+        self.asks
+            || self.taps.iter().any(|(private, held)| {
+                held.keeper.is_none()
+                    && self
+                        .seen
+                        .get(private)
+                        .is_some_and(|(_, since)| since.elapsed() < COMES)
+            })
     }
 
     /// Holds what the kept machines here send, and keeps those that run here.
