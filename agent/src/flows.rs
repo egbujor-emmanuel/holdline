@@ -7,11 +7,11 @@
 //! them goes whether the machine speaks there. An ingress node keeps what comes
 //! for one that speaks nowhere.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::net::Ipv4Addr;
 use std::time::{Duration, Instant};
 
-use holdline_maps::{Talk, ending};
+use holdline_maps::{MOST_TALKS, Talk, ending};
 use virtax_network_maps::FlowKey;
 
 const TCP: u8 = 6;
@@ -27,11 +27,16 @@ const LINGERS: Duration = Duration::from_secs(600);
 const IN_A_PART: usize = 128;
 /// So many are told of one machine.
 pub const MOST: usize = 4096;
+/// So many are noted of one machine at most, those that ended among them, and
+/// fewer where all that are kept here would not have as many.
+const SHARE: u32 = 16_384;
+/// So many before the first look.
+pub const FIRST: u32 = 1024;
 /// UDP has no end to be seen: this long after the machine's last word on it a
 /// flow has ended, as in the kernel's own connection tracking.
 const QUIET: Duration = Duration::from_secs(180);
 /// How long one that has ended is left in the map, for its last segments.
-const LEFT: Duration = Duration::from_secs(10);
+const LEFT: Duration = Duration::from_secs(1);
 /// How often all is told again when nothing has changed.
 const AGAIN: Duration = Duration::from_secs(1);
 
@@ -42,20 +47,43 @@ pub struct Looked {
     pub of: BTreeMap<Ipv4Addr, Vec<FlowKey>>,
 }
 
-/// Of what is noted here at `now`, on the kernel's clock: what to tell, and
-/// what to forget. `opened` says of a flow that is not TCP whether the machine
-/// has opened it.
+/// How many connections may be noted of each machine when `machines` are kept.
+pub fn share(machines: usize) -> u32 {
+    let each = MOST_TALKS / u32::try_from(machines.max(1)).unwrap_or(u32::MAX);
+    each.min(SHARE)
+}
+
+/// What becomes of the connections noted here.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Chosen {
+    pub told: BTreeMap<Ipv4Addr, Vec<FlowKey>>,
+    pub forget: Vec<FlowKey>,
+    /// How many more may be noted of each machine kept here.
+    pub room: BTreeMap<Ipv4Addr, u32>,
+}
+
+/// Of what is noted here at `now`, on the kernel's clock, of the machines
+/// `kept` here: what to tell, and what to forget. `opened` says of a flow that
+/// is not TCP whether the machine has opened it.
+///
+/// One whose far end is gone without a word never ends. So of a machine that
+/// has used most of its share the quietest are forgotten, and there is always
+/// room for a new one.
 pub fn chosen(
     talks: Vec<(FlowKey, Talk)>,
+    kept: &BTreeSet<Ipv4Addr>,
     now: u64,
     opened: impl Fn(&FlowKey) -> bool,
-) -> (BTreeMap<Ipv4Addr, Vec<FlowKey>>, Vec<FlowKey>) {
+) -> Chosen {
+    let share = share(kept.len());
     let mut open: BTreeMap<Ipv4Addr, Vec<(FlowKey, u64)>> = BTreeMap::new();
     let mut forget = Vec::new();
     for (flow, talk) in talks {
         let silent = Duration::from_nanos(now.saturating_sub(talk.last));
         let is_tcp = flow.protocol == TCP;
-        if is_tcp && ending::is_over(talk.ended) {
+        if !kept.contains(&flow.machine.into()) {
+            forget.push(flow);
+        } else if is_tcp && ending::is_over(talk.ended) {
             if silent > LEFT {
                 forget.push(flow);
             }
@@ -67,12 +95,19 @@ pub fn chosen(
                 .push((flow, talk.last));
         }
     }
+    let most = usize::try_from(share / 4 * 3).unwrap_or(MOST);
+    let mut room: BTreeMap<Ipv4Addr, u32> = kept.iter().map(|one| (*one, share)).collect();
     let told = open
         .into_iter()
         .map(|(machine, mut flows)| {
             flows.sort_unstable_by_key(|(flow, last)| {
                 (flow.protocol != TCP, std::cmp::Reverse(*last))
             });
+            if flows.len() > most {
+                forget.extend(flows.drain(most..).map(|(flow, _)| flow));
+            }
+            let noted = u32::try_from(flows.len()).unwrap_or(share);
+            room.insert(machine, share.saturating_sub(noted));
             flows.truncate(MOST);
             let mut flows: Vec<FlowKey> = flows.into_iter().map(|(flow, _)| flow).collect();
             // The same connections are the same list, whichever spoke last.
@@ -80,7 +115,7 @@ pub fn chosen(
             (machine, flows)
         })
         .collect();
-    (told, forget)
+    Chosen { told, forget, room }
 }
 
 /// How a machine stands on the worker that tells of it.
@@ -335,6 +370,24 @@ impl Flows {
     }
 }
 
+/// What is known once `from` has told of so many connections of a machine.
+#[cfg(test)]
+pub fn told_of(from: &str, machine: Ipv4Addr, count: u8) -> Flows {
+    let flow = |port| FlowKey {
+        machine: machine.octets(),
+        caller: [203, 0, 113, 200],
+        machine_port: [0, port],
+        caller_port: [1, 187],
+        protocol: TCP,
+        _pad: [0; 3],
+    };
+    let mut flows = Flows::default();
+    for part in written(machine, &Here::With((0..count).map(flow).collect()), 1) {
+        flows.hear(from, read(&part).expect("a whole part"));
+    }
+    flows
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -363,6 +416,10 @@ mod tests {
             ended,
             _pad: 0,
         }
+    }
+
+    fn kept() -> BTreeSet<Ipv4Addr> {
+        BTreeSet::from([MACHINE])
     }
 
     fn told(flows: &mut Flows, from: &str, stands: &Here, round: u64) {
@@ -467,11 +524,15 @@ mod tests {
             (flow(1), talk(0, 0)),
             (flow(2), talk(0, ending::BY_THE_MACHINE)),
             (flow(3), talk(0, 3)),
-            (flow(4), talk(95 * SECOND, ending::RESET)),
+            (flow(4), talk(100 * SECOND, ending::RESET)),
         ];
-        let (told, forget) = chosen(talks, 100 * SECOND, |_| false);
-        assert_eq!(told[&MACHINE], [flow(1), flow(2)]);
-        assert_eq!(forget, [flow(3)], "the other has ended only just now");
+        let chosen = chosen(talks, &kept(), 100 * SECOND, |_| false);
+        assert_eq!(chosen.told[&MACHINE], [flow(1), flow(2)]);
+        assert_eq!(
+            chosen.forget,
+            [flow(3)],
+            "the other has ended only just now"
+        );
     }
 
     #[test]
@@ -485,9 +546,9 @@ mod tests {
             (udp(2), talk(100 * SECOND, 0)),
             (udp(3), talk(100 * SECOND, 0)),
         ];
-        let (told, forget) = chosen(talks, 200 * SECOND, |flow| *flow != udp(3));
-        assert_eq!(told[&MACHINE], [udp(2)]);
-        assert_eq!(forget, [udp(1)]);
+        let chosen = chosen(talks, &kept(), 200 * SECOND, |flow| *flow != udp(3));
+        assert_eq!(chosen.told[&MACHINE], [udp(2)]);
+        assert_eq!(chosen.forget, [udp(1)]);
     }
 
     #[test]
@@ -501,9 +562,49 @@ mod tests {
             .map(|port| (flow(port), talk(u64::from(port), 0)))
             .collect();
         talks.push((udp, talk(SECOND, 0)));
-        let (told, _) = chosen(talks, SECOND, |_| true);
-        assert_eq!(told[&MACHINE].len(), MOST);
-        assert!(!told[&MACHINE].contains(&flow(0)) && !told[&MACHINE].contains(&udp));
+        let told = &chosen(talks, &kept(), SECOND, |_| true).told[&MACHINE];
+        assert_eq!(told.len(), MOST);
+        assert!(!told.contains(&flow(0)) && !told.contains(&udp));
+    }
+
+    #[test]
+    fn one_machine_with_too_many_makes_room_among_its_own_and_takes_none_from_another() {
+        let other = Ipv4Addr::new(10, 96, 0, 3);
+        let its = FlowKey {
+            machine: other.octets(),
+            ..flow(1)
+        };
+        // The other's is the oldest of all, as one that is seldom used.
+        let mut talks: Vec<(FlowKey, Talk)> = (0..u16::MAX)
+            .take(SHARE as usize)
+            .map(|port| (flow(port), talk(u64::from(port) + 1, 0)))
+            .collect();
+        talks.push((its, talk(0, 0)));
+        let kept = BTreeSet::from([MACHINE, other]);
+        let chosen = chosen(talks, &kept, SECOND, |_| true);
+        assert_eq!(chosen.told[&other], [its]);
+        assert_eq!(chosen.forget.len(), SHARE as usize / 4);
+        assert!(chosen.forget.contains(&flow(0)) && !chosen.forget.contains(&its));
+        assert_eq!(
+            chosen.room,
+            [(MACHINE, SHARE / 4), (other, SHARE - 1)].into()
+        );
+    }
+
+    #[test]
+    fn the_shares_of_all_fit_in_the_map_together() {
+        for machines in [0, 1, 4, 5, 100, 5_000] {
+            let all = u64::from(share(machines)) * machines as u64;
+            assert!(all <= u64::from(MOST_TALKS), "{machines}");
+        }
+    }
+
+    #[test]
+    fn those_of_a_machine_that_is_kept_here_no_more_are_forgotten() {
+        let talks = vec![(flow(1), talk(SECOND, 0))];
+        let chosen = chosen(talks, &BTreeSet::new(), SECOND, |_| true);
+        assert!(chosen.told.is_empty() && chosen.room.is_empty());
+        assert_eq!(chosen.forget, [flow(1)]);
     }
 
     #[test]

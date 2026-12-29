@@ -1,7 +1,8 @@
 """A live move, then the loss of the server moved off, then the cluster's cable of the ingress node that carries the
 address, whose card to the outside goes on answering, and last the power of the other one.
 
-`own` has the label `holdline`; `shared` is virtax as it is, and shows what the same faults do without it.
+`own` has the label `holdline`; `shared` is virtax as it is, and shows what the first two do without it. The last two are not on
+its way: what it sends leaves by its worker, and no ingress node has a part in that.
 """
 
 import sys
@@ -36,7 +37,7 @@ def main() -> int:
     cable(node, there=False)
     say(f"{node}, which carries {OWN}, is cut off from the cluster and not from the outside")
     time.sleep(10)
-    went.append(outside.phase("the node with the address is cut off", begin, *both))
+    went.append(outside.phase("the node with the address is cut off", begin, "own"))
     cable(node, there=True)
     say(f"the cut is mended; {OWN} is carried by {carrier()}")
     time.sleep(6)
@@ -45,7 +46,7 @@ def main() -> int:
     cut_power(node)
     say(f"{node}, which carries {OWN} now, loses power")
     time.sleep(10)
-    went.append(outside.phase("the node with the address is lost", begin, *both))
+    went.append(outside.phase("the node with the address is lost", begin, "own"))
 
     say("new connections all came from", outside.sources)
     held = all(phase["own"].well for phase in went) and outside.sources["own"] == {OWN}

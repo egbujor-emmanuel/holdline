@@ -38,13 +38,22 @@ pub struct Owned {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Held {
     pub machine: Address,
-    /// Not zero while a kept machine is not known to run: a copy of what comes
-    /// for it then waits, and reaches it when it is back.
+    /// Not [`away::HERE`] while a kept machine is not known to run: a copy of
+    /// what comes for it then waits, and reaches it when it is back.
     pub away: u32,
     /// Until when, on the kernel's monotonic clock, this node answers for the
     /// address on its card. The agent moves it on while it may; an agent that
     /// stops for any reason stops answering by itself.
     pub until: u64,
+}
+
+/// Of what comes for a machine that is away, what waits for it.
+pub mod away {
+    pub const HERE: u32 = 0;
+    /// What is of a connection it has, for these are noted here.
+    pub const KNOWN: u32 = 1;
+    /// Everything: which connections it has nobody has told.
+    pub const UNKNOWN: u32 = 2;
 }
 
 /// This node, as the programs need it.
@@ -114,15 +123,17 @@ pub mod count {
     pub const HELD: u32 = 6;
     pub const LET_GO: u32 = 7;
     pub const AWAY: u32 = 8;
-    pub const FIRST_DROP: u32 = 9;
-    pub const NOT_OWNED: u32 = 9;
-    pub const NO_CARRIER: u32 = 10;
-    pub const NOT_ASKED_FOR: u32 = 11;
-    pub const NOWHERE: u32 = 12;
-    pub const STRANGER: u32 = 13;
-    pub const NO_ROUTE: u32 = 14;
-    pub const BROKEN: u32 = 15;
-    pub const MOST: u32 = 16;
+    pub const NOT_NOTED: u32 = 9;
+    pub const FIRST_DROP: u32 = 10;
+    pub const NOT_OWNED: u32 = 10;
+    pub const NO_CARRIER: u32 = 11;
+    pub const NOT_ASKED_FOR: u32 = 12;
+    pub const NOWHERE: u32 = 13;
+    pub const STRANGER: u32 = 14;
+    pub const NO_ROUTE: u32 = 15;
+    pub const BROKEN: u32 = 16;
+    pub const TOO_MANY: u32 = 17;
+    pub const MOST: u32 = 18;
 
     pub const NAMES: [&str; MOST as usize] = [
         "left the machine",
@@ -134,6 +145,7 @@ pub mod count {
         "held until a point is safe",
         "let go",
         "kept for a machine that is away",
+        "opened a connection past its share, which a takeover will not know",
         "dropped: machine has no address of its own",
         "dropped: no ingress node carries the address",
         "dropped: the machine did not ask for it",
@@ -141,6 +153,7 @@ pub mod count {
         "dropped: not from a node of the cluster",
         "dropped: no route out",
         "dropped: could not be rewritten",
+        "dropped: too many wait already",
     ];
 }
 
@@ -149,16 +162,23 @@ pub mod name {
     pub const ADDRESSES: &str = "HL_ADDRESSES";
     pub const JOINED: &str = "HL_JOINED";
     pub const WAITED: &str = "HL_WAITED";
+    pub const WAITING: &str = "HL_WAITING";
     pub const NODE: &str = "HL_NODE";
     pub const COUNTS: &str = "HL_COUNTS";
-    /// On a worker: the connections of the machines kept there.
+    /// On a worker: the connections of the machines kept there. On an ingress
+    /// node: those of the machines that are away.
     pub const TALKS: &str = "HL_TALKS";
+    /// On a worker: how many more connections may be noted of each.
+    pub const ROOM: &str = "HL_ROOM";
     /// On a worker: what its machines sent whose answers have no ports.
     pub const ASKED: &str = "HL_ASKED";
 }
 
 pub const MOST_ADDRESSES: u32 = 65_536;
 pub const MOST_TALKS: u32 = 65_536;
+/// So many packets wait in a queue from one point to the next, however small:
+/// the kernel's own limit counts their bytes, and not the memory each takes.
+pub const MOST_WAITING: u32 = 65_536;
 pub const MOST_ASKED: u32 = 16_384;
 
 #[cfg(feature = "user")]

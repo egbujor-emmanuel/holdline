@@ -3,10 +3,10 @@ use aya_ebpf::bindings::tcx_action_base::TCX_NEXT;
 use aya_ebpf::bindings::{__sk_buff, TC_ACT_SHOT};
 use aya_ebpf::helpers::{bpf_clone_redirect, bpf_redirect, bpf_redirect_neigh};
 use aya_ebpf::programs::TcContext;
-use holdline_maps::{Address, count, kind};
-use virtax_network_maps::{hardware, host, place};
+use holdline_maps::{Address, Held, away, count, kind};
+use virtax_network_maps::{FlowKey, PortKey, hardware, host, place};
 
-use crate::packet::{ETHERNET, End, Packet};
+use crate::packet::{ETHERNET, End, Packet, is_error};
 use crate::route::{self, Route};
 use crate::{dropped, maps, wrap};
 
@@ -82,16 +82,15 @@ pub fn door(ctx: &TcContext) -> i32 {
     let Some(held) = maps::held(packet.ip.destination) else {
         return TCX_NEXT;
     };
-    // A public port of virtax's on the same address stays virtax's.
-    if let Some(ports) = packet.ports(ctx)
-        && maps::is_public(&packet.port_key(&ports))
-    {
+    // A public port of virtax's on the same address stays virtax's, and with it
+    // an error about what was sent from there.
+    if is_virtaxs(ctx, &packet) {
         return TCX_NEXT;
     }
     if packet.opens(ctx) {
         return dropped(count::NOT_ASKED_FOR);
     }
-    if held.away != 0 && packet.ip.protocol == TCP {
+    if held.away != away::HERE && is_awaited(ctx, &packet, &held) {
         keep_for_later(ctx);
     }
     let Some(net) = maps::net(held.machine).filter(|net| net.kind == place::THERE) else {
@@ -110,6 +109,42 @@ pub fn door(ctx: &TcContext) -> i32 {
     }
     maps::counted(count::ARRIVED);
     wrap::send(ctx, config, net.place.to_ne_bytes(), kind::IN)
+}
+
+fn is_virtaxs(ctx: &TcContext, packet: &Packet) -> bool {
+    if let Some(ports) = packet.ports(ctx) {
+        return maps::is_public(&packet.port_key(&ports));
+    }
+    if !packet.message(ctx).is_some_and(is_error) {
+        return false;
+    }
+    let Some(sent) = packet.quoted(ctx) else {
+        return false;
+    };
+    sent.ports(ctx).is_some_and(|[from, _]| {
+        maps::is_public(&PortKey {
+            address: packet.ip.destination,
+            port: from,
+            protocol: sent.ip.protocol,
+            _pad: 0,
+        })
+    })
+}
+
+/// Whether this is of a TCP connection of the machine that `held` says is away.
+fn is_awaited(ctx: &TcContext, packet: &Packet, held: &Held) -> bool {
+    if packet.ip.protocol != TCP {
+        return false;
+    }
+    if held.away == away::UNKNOWN {
+        return true;
+    }
+    packet.ports(ctx).is_some_and(|ports| {
+        maps::is_noted(&FlowKey {
+            machine: held.machine,
+            ..packet.flow_to(&ports)
+        })
+    })
 }
 
 /// What comes out of the queue where it waited for its machine to be back, just
@@ -131,6 +166,9 @@ fn keep_for_later(ctx: &TcContext) {
     let Some(node) = maps::node().filter(|node| node.queue != 0) else {
         return;
     };
+    if !maps::has_place(node.queue) {
+        return;
+    }
     let skb = ctx.as_ptr().cast::<__sk_buff>();
     // SAFETY: the context is the program's own skb. No pointer into the packet is held across the call.
     if unsafe { bpf_clone_redirect(skb, node.queue, 0) } == 0 {

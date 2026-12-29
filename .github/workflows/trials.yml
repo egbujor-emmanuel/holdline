@@ -8,7 +8,7 @@ on:
         description: One trial with all it says, or all of them with a line for each
         type: choice
         default: server_lost
-        options: [server_lost, all, moved, cut_off, crowded, rough planned, rough stopped, rough removed, rough queued, labels, first_packet, other_traffic, speed, cost]
+        options: [server_lost, all, moved, cut_off, crowded, rough planned, rough stopped, rough removed, rough queued, rough copied, labels, first_packet, other_traffic, speed, cost]
 permissions:
   contents: read
 jobs:

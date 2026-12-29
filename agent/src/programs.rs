@@ -1,12 +1,13 @@
 //! The packet programs: loaded beside virtax's, over the maps virtax pins.
 
+use std::collections::{BTreeSet, HashSet};
 use std::io::ErrorKind;
 use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, bail};
-use aya::maps::{Array, HashMap, Map, MapData, MapError, MapInfo, PerCpuArray};
+use aya::maps::{Array, HashMap, Map, MapData, MapError, MapInfo, MapType, PerCpuArray};
 use aya::programs::links::{FdLink, LinkOrder, PinnedLink};
 use aya::programs::tc::{SchedClassifier, SchedClassifierLink, TcAttach, TcAttachType};
 use aya::{Ebpf, EbpfLoader, Pod};
@@ -25,19 +26,23 @@ const EVERYWHERE: [&str; 3] = [names::CONFIG, names::NETS, names::UNDERLAYS];
 const ON_A_WORKER: [&str; 2] = [names::OPENED, names::LEFT];
 const ON_AN_INGRESS: [&str; 1] = [names::PUBLIC];
 /// Those of our own that only a worker fills.
-const A_WORKERS_OWN: [&str; 2] = [name::TALKS, name::ASKED];
-const OURS: [&str; 8] = [
+const A_WORKERS_OWN: [&str; 2] = [name::ROOM, name::ASKED];
+const OURS: [&str; 10] = [
     name::MACHINES,
     name::ADDRESSES,
     name::JOINED,
     name::WAITED,
+    name::WAITING,
     name::NODE,
     name::COUNTS,
     name::TALKS,
+    name::ROOM,
     name::ASKED,
 ];
 /// Has an entry inserted only where there is none yet.
 const NEW: u64 = 1;
+/// Has an entry written only where there is one.
+const THERE: u64 = 2;
 
 pub struct Programs {
     ebpf: Ebpf,
@@ -49,16 +54,23 @@ pub struct Programs {
 /// Tells when a packet was last put to wait in one queue.
 pub struct Waited {
     times: HashMap<MapData, u32, u64>,
+    waiting: HashMap<MapData, u32, u32>,
     queue: u32,
 }
 
 impl Waited {
     pub fn of(queue: &Queue) -> anyhow::Result<Self> {
-        let map = MapData::from_pin(Path::new(PINS).join(name::WAITED))?;
         Ok(Self {
-            times: HashMap::try_from(Map::HashMap(map))?,
+            times: pinned(PINS, name::WAITED)?,
+            waiting: pinned(PINS, name::WAITING)?,
             queue: queue.into,
         })
+    }
+
+    /// Counts anew how many wait, now that those before are let go: at most as
+    /// many again are there of the time since.
+    pub fn make_room(&mut self) -> anyhow::Result<()> {
+        Ok(self.waiting.insert(&self.queue, &0, 0)?)
     }
 
     pub fn last(&self) -> anyhow::Result<u64> {
@@ -209,7 +221,7 @@ impl Programs {
 
     /// Has what comes out of `tap` wait in `queue`. From when this returns
     /// nothing the machine sends goes past it, whether an agent runs or not.
-    pub fn hold(&mut self, tap: u32, queue: &Queue) -> anyhow::Result<()> {
+    pub fn hold(&mut self, machine: Ipv4Addr, tap: u32, queue: &Queue) -> anyhow::Result<()> {
         self.hook(
             "let_go",
             queue.out,
@@ -220,10 +232,23 @@ impl Programs {
         if waited.get(&queue.into, 0).is_err() {
             waited.insert(&queue.into, &0, 0)?;
         }
+        self.count_waiting(queue)?;
+        // How much room there is is said at the next look; until then there is
+        // some, so that the first connections are noted.
+        let mut room = self.hash::<[u8; 4], u32>(name::ROOM)?;
+        if room.get(&machine.octets(), 0).is_err() {
+            room.insert(&machine.octets(), &flows::FIRST, 0)?;
+        }
         let mut joined = self.hash::<u32, u32>(name::JOINED)?;
         joined.insert(&queue.out, &tap, 0)?;
         joined.insert(&tap, &queue.into, 0)?;
         self.hook("hold", tap, TcAttachType::Ingress, &format!("hold_{tap}"))
+    }
+
+    /// Has the packets that wait in a queue counted, from none.
+    pub fn count_waiting(&mut self, queue: &Queue) -> anyhow::Result<()> {
+        let mut waiting = self.hash::<u32, u32>(name::WAITING)?;
+        Ok(waiting.insert(&queue.into, &0, 0)?)
     }
 
     /// Forgets a tap that is gone, or whose machine is not kept any more.
@@ -235,7 +260,39 @@ impl Programs {
         for index in [tap, queue.out] {
             unless_gone(joined.remove(&index))?;
         }
+        unless_gone(self.hash::<u32, u32>(name::WAITING)?.remove(&queue.into))?;
         unless_gone(self.hash::<u32, u64>(name::WAITED)?.remove(&queue.into))
+    }
+
+    /// Has the connections of these machines noted here, and of no others: with
+    /// them goes what is noted of the rest.
+    pub fn note_only(&mut self, machines: &BTreeSet<Ipv4Addr>) -> anyhow::Result<()> {
+        let mut room = self.hash::<[u8; 4], u32>(name::ROOM)?;
+        let old: Vec<[u8; 4]> = room
+            .keys()
+            .filter_map(Result::ok)
+            .filter(|machine| !machines.contains(&Ipv4Addr::from(*machine)))
+            .collect();
+        for machine in old {
+            unless_gone(room.remove(&machine))?;
+        }
+        Ok(())
+    }
+
+    /// On an ingress node: has the connections of the machines that are away
+    /// be these and no others.
+    pub fn set_awaited(&mut self, flows: &[FlowKey]) -> anyhow::Result<()> {
+        let mut talks = self.hash::<FlowKey, Talk>(name::TALKS)?;
+        let wanted: HashSet<&FlowKey> = flows.iter().collect();
+        let old: Vec<FlowKey> = talks
+            .keys()
+            .filter_map(Result::ok)
+            .filter(|flow| !wanted.contains(flow))
+            .collect();
+        for flow in old {
+            unless_gone(talks.remove(&flow))?;
+        }
+        self.note_talks(flows)
     }
 
     /// Has what comes out of the queue for machines that are away go the way of
@@ -330,17 +387,22 @@ fn pinned<K: Pod, V: Pod>(directory: &str, map: &str) -> anyhow::Result<HashMap<
     let path = Path::new(directory).join(map);
     let data = MapData::from_pin(&path)
         .with_context(|| format!("there is no map at {}", path.display()))?;
-    Ok(HashMap::try_from(Map::LruHashMap(data))?)
+    let map = match data.info()?.map_type()? {
+        MapType::LruHash => Map::LruHashMap(data),
+        _ => Map::HashMap(data),
+    };
+    Ok(HashMap::try_from(map)?)
 }
 
-/// The connections `machine` has opened, as virtax notes them. It is a look at
-/// those of every machine here, and may take a while.
+/// The connections `machine` has opened, as virtax notes them, or as many as are
+/// told. It is a look at those of every machine here, and may take a while.
 pub fn opened_by(machine: Ipv4Addr) -> anyhow::Result<Vec<FlowKey>> {
     let opened = pinned::<FlowKey, u64>(theirs::PIN_DIRECTORY, names::OPENED)?;
     Ok(opened
         .keys()
         .filter_map(Result::ok)
         .filter(|flow| flow.machine == machine.octets())
+        .take(flows::MOST)
         .collect())
 }
 
@@ -349,12 +411,29 @@ pub fn look_at_talks() -> anyhow::Result<Looked> {
     let at = Instant::now();
     let mut talks = pinned::<FlowKey, Talk>(PINS, name::TALKS)?;
     let opened = pinned::<FlowKey, u64>(theirs::PIN_DIRECTORY, names::OPENED)?;
+    let mut room = pinned::<[u8; 4], u32>(PINS, name::ROOM)?;
     let all = talks.iter().filter_map(Result::ok).collect();
-    let (of, forget) = flows::chosen(all, monotonic(), |flow| opened.get(flow, 0).is_ok());
-    for flow in forget {
+    // Read after the connections: a machine is there before the first of its.
+    let kept = room
+        .keys()
+        .filter_map(Result::ok)
+        .map(Ipv4Addr::from)
+        .collect();
+    let chosen = flows::chosen(all, &kept, monotonic(), |flow| opened.get(flow, 0).is_ok());
+    for flow in chosen.forget {
         unless_gone(talks.remove(&flow))?;
     }
-    Ok(Looked { at, of })
+    for (machine, left) in chosen.room {
+        // One that is kept here no more since is not made to be again.
+        match room.insert(&machine.octets(), &left, THERE) {
+            Err(MapError::SyscallError(error)) if error.io_error.kind() == ErrorKind::NotFound => {}
+            done => done?,
+        }
+    }
+    Ok(Looked {
+        at,
+        of: chosen.told,
+    })
 }
 
 /// The link pinned at `pin`, when it is still one of this device's. One left

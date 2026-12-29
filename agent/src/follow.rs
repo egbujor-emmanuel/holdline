@@ -2,8 +2,9 @@
 //! leading worker's agent is to carry on.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::net::Ipv4Addr;
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use anyhow::Context;
 use tokio::sync::{Notify, watch};
@@ -11,7 +12,7 @@ use virtax::Client;
 
 use crate::run::{ASK, write_json};
 use crate::seal::Seal;
-use crate::view::{Block, Refused, Told, View, given};
+use crate::view::{Block, Given, Refused, Told, View, given};
 use crate::{cluster, takeover};
 
 const WITHIN: Duration = Duration::from_secs(5);
@@ -139,16 +140,17 @@ impl Following {
         };
         let Some(client) = client else { return };
         let mut refused_before: Vec<Refused> = Vec::new();
+        let mut before = kept().view.given;
         let mut silent = false;
         loop {
             let asked = Instant::now();
-            match self.ask(&client).await {
+            match self.ask(&client, &before).await {
                 Ok((view, refused)) => {
                     if std::mem::take(&mut silent) {
                         tracing::info!("the cluster answers again");
                     }
                     for refused in refused.iter().filter(|new| !refused_before.contains(new)) {
-                        tracing::warn!(machine = %refused.id, "has no address of its own: {}", refused.why);
+                        tracing::warn!(machine = %refused.id, "{}", refused.why);
                     }
                     let _ = refuse.send(refused.clone());
                     refused_before = refused;
@@ -157,6 +159,7 @@ impl Following {
                     {
                         tracing::warn!("what the cluster says is not kept: {error:#}");
                     }
+                    before.clone_from(&view.given);
                     let _ = tell.send(Told {
                         view,
                         asked: Some(asked),
@@ -175,21 +178,33 @@ impl Following {
         }
     }
 
-    async fn ask(&mut self, client: &Client) -> anyhow::Result<(View, Vec<Refused>)> {
+    async fn ask(
+        &mut self,
+        client: &Client,
+        before: &BTreeMap<Ipv4Addr, Given>,
+    ) -> anyhow::Result<(View, Vec<Refused>)> {
         tokio::time::timeout(WITHIN, async {
             let (nodes, dead) = cluster::nodes(client).await?;
+            let apart = cluster::apart(client).await?;
             let machines = client.machines().list().await?;
             // Asked for after the machines: one that is missing among them was
             // removed before, and its plan was written before that.
             let planned = takeover::planned(client, &self.seal).await?;
             let reserved = takeover::reserved(&planned, &machines);
-            let asking = cluster::asking(&machines, &self.seal);
-            let (given, refused) = given(asking, &reserved, &self.pool);
+            let asking = cluster::asking(&machines, &apart, &self.seal);
+            let (given, refused) = given(asking, before, &reserved, &self.pool);
             let watch = self.leads.borrow().clone();
             let lost = self
                 .given_up
                 .lost(dead.clone(), &watch.there, Instant::now());
             if watch.leads {
+                for (machine, has) in
+                    cluster::notes(&machines, &given, &self.seal, SystemTime::now())
+                {
+                    if let Err(error) = cluster::note(client, &machine, has).await {
+                        tracing::debug!(%machine, "who has its address is not noted yet: {error:#}");
+                    }
+                }
                 let mut tasks = takeover::wanted(&machines, &given, &lost);
                 let under_way = locked(&self.under_way).clone();
                 tasks.extend(

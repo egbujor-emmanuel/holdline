@@ -2,9 +2,12 @@
 Description=Holdline, beside virtax
 After=network-online.target
 Wants=network-online.target
+# At a boot virtax may start a machine at once. Until the machines with an address of their own are marked, it waits.
+Before=virtax-worker.service
 StartLimitIntervalSec=0
 
 [Service]
+Type=notify
 ExecStart=/usr/local/bin/holdline run
 Restart=always
 RestartSec=1

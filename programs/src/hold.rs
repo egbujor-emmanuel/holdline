@@ -34,7 +34,13 @@ pub fn hold(ctx: &TcContext) -> i32 {
     let Some(packet) = Packet::read(ctx) else {
         return TCX_NEXT;
     };
-    note(ctx, &packet);
+    if !maps::has_place(queue) {
+        return dropped(count::TOO_MANY);
+    }
+    // What it sends in another's name virtax drops, further on.
+    if maps::is_at_its_tap(ctx, packet.ip.source) {
+        note(ctx, &packet);
+    }
     maps::counted(count::HELD);
     maps::waits(queue);
     // SAFETY: bpf_redirect only records where the packet goes once the program returns.

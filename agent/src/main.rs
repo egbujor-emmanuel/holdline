@@ -8,6 +8,7 @@ mod config;
 mod flows;
 mod follow;
 mod host;
+mod ingress;
 mod keep;
 mod links;
 mod node;

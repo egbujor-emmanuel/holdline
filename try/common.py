@@ -22,6 +22,7 @@ LANS = {"ctl-0": 10, "worker-0": 20, "worker-1": 21, "ingress-0": 30, "ingress-1
 OWN_ADDRESS = {"holdline": OWN}
 KEPT = {"holdline": OWN, "holdline-keep": "yes"}
 TICKS, LOADS = 4, 2  # what inside.py opens in each machine
+KINDS = "tick", "load"
 STUCK = 5.0  # a connection silent this long at the end of a phase is lost
 BLOCK = 1024  # times a SHA-256, in one piece of a download
 
@@ -67,6 +68,20 @@ def on(node: str, command: str) -> str:
 
 def log_of(node: str, seconds: int) -> str:
     return on(node, f"sudo journalctl -u holdline -o cat --no-pager --since -{seconds}s")
+
+
+def private(machine: str) -> str:
+    """The machine's address in the cluster."""
+    return next(net["address"] for net in vx("machine", "get", machine)["shape"]["devices"] if net.get("address"))
+
+
+def said_by(port: dict) -> str:
+    """What a machine says to who comes in by one of its public ports."""
+    try:
+        with socket.create_connection((port["address"], port["port"]), 8) as s:
+            return s.recv(64).decode()
+    except OSError as error:
+        return repr(error)
 
 
 def packets(node: str) -> dict[str, int] | None:
@@ -222,10 +237,12 @@ class Outside:
         for name in names:
             flows = self.of(name)
             going = sum(flow.goes_on(end) for flow in flows)
-            went[name] = Went(going, len(flows), max(flow.silence(begin, end) for flow in flows))
+            quietest = {kind: max((f.silence(begin, end) for f in flows if f.kind == kind), default=0) for kind in KINDS}
+            went[name] = Went(going, len(flows), max(quietest.values()))
             say(
                 f"{what:44} {name:7} {going} of {len(flows)} connections go on, longest silence"
-                f" {went[name].silence:5.2f} s, seen from {', '.join(sorted({flow.source for flow in flows}))}"
+                f" {went[name].silence:5.2f} s ({', '.join(f'{kind} {quiet:.2f}' for kind, quiet in quietest.items())}),"
+                f" seen from {', '.join(sorted({flow.source for flow in flows}))}"
             )
         return went
 

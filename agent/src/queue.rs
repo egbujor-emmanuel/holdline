@@ -12,6 +12,8 @@ use crate::command::run;
 const LIMIT: &str = "67108864";
 /// The queue of an ingress node, for all machines that are away.
 const AWAY: &str = "hlaway";
+/// The other name of a queue whose machine has no point from before it was held.
+const COVERED: &str = "holdline: held since its first point";
 /// Larger than any machine's packet, so that none is refused for its size.
 const MTU: &str = "65535";
 
@@ -134,6 +136,32 @@ impl Queue {
         run("ip", &["link", "set", &self.name, "up"]).map(drop)
     }
 
+    /// Whether every point there is of its machine was taken while it was held.
+    /// The kernel keeps the mark for as long as the queue is there.
+    pub fn is_covered(&self) -> bool {
+        std::fs::read_to_string(format!("/sys/class/net/{}/ifalias", self.name))
+            .is_ok_and(|alias| alias.trim() == COVERED)
+    }
+
+    /// Notes that no point from before it was held is left.
+    pub fn cover(&self) -> anyhow::Result<()> {
+        self.call(COVERED)
+    }
+
+    /// Takes the note back, before anything may pass unheld. One whose tap is
+    /// gone may be gone as well.
+    pub fn uncover(&self) -> anyhow::Result<()> {
+        if self.is_covered() {
+            self.call("")?;
+        }
+        Ok(())
+    }
+
+    fn call(&self, alias: &str) -> anyhow::Result<()> {
+        let words = ["link", "set", "dev", &self.name, "alias", alias];
+        run("ip", &words).map(drop)
+    }
+
     /// Ends an epoch: what waits now is let go together, at the next `let_go`.
     pub fn end_epoch(&self) -> anyhow::Result<()> {
         run(
@@ -207,7 +235,17 @@ mod tests {
             let queue = Queue::of(tap).expect("the next agent's queue");
             let discipline = run("tc", &["qdisc", "show", "dev", &name]);
             let (whole, up) = (is_whole(&out), is_whole(&name));
+            let mut noted = vec![queue.is_covered()];
+            queue.cover().expect("noted");
+            noted.push(Queue::of(tap).expect("the same queue").is_covered());
+            queue.uncover().expect("taken back");
+            noted.push(queue.is_covered());
             queue.remove().expect("removed");
+            assert_eq!(
+                noted,
+                [false, true, false],
+                "the note of a new queue, a noted one, and after"
+            );
             assert!(whole && up, "cut after {cut} steps, an end is not up");
             assert!(
                 discipline.expect("shown").contains("plug"),

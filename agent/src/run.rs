@@ -3,6 +3,9 @@
 
 use std::collections::BTreeSet;
 use std::net::Ipv4Addr;
+use std::os::linux::net::SocketAddrExt;
+use std::os::unix::ffi::OsStrExt;
+use std::os::unix::net::{SocketAddr, UnixDatagram};
 use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant, SystemTime};
@@ -41,6 +44,10 @@ pub async fn run(config: &Config) -> anyhow::Result<()> {
     let api_key = config.api_key()?;
     if config.role == Role::Worker {
         shut(config);
+    }
+    // virtax's worker waits for this at a boot, and for no more than this.
+    if let Err(error) = said_ready() {
+        tracing::warn!("systemd is not told that this is under way: {error:#}");
     }
     let client = follow::connected(&config.api, &api_key);
     let mut node = beside_virtax(config, &client).await;
@@ -271,6 +278,21 @@ fn shut(config: &Config) {
             "until virtax runs, machines may leave under this worker's address: {error:#}"
         );
     }
+}
+
+/// Tells systemd that what is ordered after this may start (sd_notify(3)).
+fn said_ready() -> anyhow::Result<()> {
+    let Some(name) = std::env::var_os("NOTIFY_SOCKET") else {
+        return Ok(());
+    };
+    let socket = UnixDatagram::unbound()?;
+    // One that starts with @ is in the kernel's own names, not in a directory.
+    let address = match name.as_bytes().strip_prefix(b"@") {
+        Some(name) => SocketAddr::from_abstract_name(name)?,
+        None => SocketAddr::from_pathname(&name)?,
+    };
+    socket.send_to_addr(b"READY=1", &address)?;
+    Ok(())
 }
 
 /// Returns when a round is due, or before that once the cluster has answered.

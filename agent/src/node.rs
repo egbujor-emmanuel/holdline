@@ -7,36 +7,31 @@ use std::net::Ipv4Addr;
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant, SystemTime};
 
-use anyhow::Context;
-use holdline_maps::{Held, Node as Here, Owned};
+use holdline_maps::Owned;
 use tokio::sync::watch;
 use virtax::Client;
 use virtax_network_maps::FlowKey;
 
-use crate::announce::Card;
 use crate::beats::{self, Lives};
 use crate::config::Config;
 use crate::flows::{Flows, Here as Stands, Looked};
+use crate::ingress::Ingress;
 use crate::keep::{Keeper, Kept, forget_points};
 use crate::programs::{self, Programs};
 use crate::queue::Queue;
 use crate::raw::Raw;
 use crate::run::ASK;
 use crate::view::{Given, Refused, Role, Stand, View, Whose, Word, stand};
-use crate::{host, queue, state, wake};
-
-/// After taking an address a node says so this many times, a beat apart: one
-/// announcement may be lost.
-const ANNOUNCEMENTS: u8 = 3;
+use crate::{host, keep, queue, state, wake};
 
 /// A machine that comes is here within this time of its tap.
 const COMES: Duration = Duration::from_secs(30);
 /// How long a tap at the address of a kept machine that is there no more is
 /// taken for that of its copy, until the cluster says whose it is.
 const LATELY: Duration = Duration::from_secs(120);
-/// How long what comes for a machine that is away is kept for it. Nobody who
-/// spoke to it waits for longer, or not for this.
-const AWAITED: Duration = Duration::from_secs(300);
+/// A tap that came after the cluster's last word, this long before another, may
+/// be of a new machine at the address of one that is gone.
+const UNNAMED: Duration = Duration::from_secs(2);
 
 /// A tap whose machine's output waits.
 struct Tap {
@@ -72,17 +67,12 @@ pub struct Node<'c> {
     /// The machines that were here a round ago.
     here: BTreeSet<String>,
     programs: Programs,
-    card: Option<Card>,
     raw: Raw,
     /// The machines the host's rules were last written for.
     marked: Option<BTreeSet<Ipv4Addr>>,
-    /// The addresses this node carries, and how often it has yet to say so.
-    carried: BTreeMap<Ipv4Addr, u8>,
     carriers: BTreeMap<Ipv4Addr, Option<String>>,
-    /// On an ingress node, where what comes for the machines that are away
-    /// waits, and since when each of them is.
-    queue: Option<Queue>,
-    away: BTreeMap<Ipv4Addr, Instant>,
+    /// On an ingress node, its part.
+    ingress: Option<Ingress>,
     looked: Instant,
 }
 
@@ -91,15 +81,11 @@ impl<'c> Node<'c> {
         config: &'c Config,
         client: watch::Receiver<Option<Client>>,
     ) -> anyhow::Result<Self> {
-        let card = match (config.role, config.card.as_deref()) {
-            (Role::Ingress, Some(card)) => Some(Card::open(card)?),
+        let ingress = match (config.role, config.card.as_deref()) {
+            (Role::Ingress, Some(card)) => Some(Ingress::open(card)?),
             _ => None,
         };
-        let queue = match config.role {
-            Role::Ingress => Some(Queue::of_the_away()?),
-            Role::Worker => None,
-        };
-        let programs = Self::programs(config, card.as_ref(), queue.as_ref())?;
+        let programs = Self::programs(config, ingress.as_ref())?;
         let mut node = Self {
             config,
             client,
@@ -108,13 +94,10 @@ impl<'c> Node<'c> {
             lately: BTreeMap::new(),
             here: BTreeSet::new(),
             programs,
-            card,
             raw: Raw::open()?,
             marked: None,
-            carried: BTreeMap::new(),
             carriers: BTreeMap::new(),
-            queue,
-            away: BTreeMap::new(),
+            ingress,
             looked: Instant::now(),
         };
         if config.role == Role::Worker {
@@ -129,7 +112,7 @@ impl<'c> Node<'c> {
     /// went with nobody: it is removed.
     fn take_up(&mut self) -> anyhow::Result<()> {
         for tap in queue::taps()? {
-            if !host::device(tap).is_some() {
+            if host::device(tap).is_none() {
                 let queue = Queue::of(tap)?;
                 self.programs.stop_holding(tap, &queue)?;
                 queue.remove()?;
@@ -140,22 +123,10 @@ impl<'c> Node<'c> {
         Ok(())
     }
 
-    fn programs(
-        config: &Config,
-        card: Option<&Card>,
-        queue: Option<&Queue>,
-    ) -> anyhow::Result<Programs> {
+    fn programs(config: &Config, ingress: Option<&Ingress>) -> anyhow::Result<Programs> {
         let mut programs = Programs::load(config.role)?;
-        if let Some(card) = card {
-            programs.set_node(Here {
-                card: card.index,
-                hardware: card.hardware,
-                _pad: [0; 2],
-                queue: queue.map_or(0, |queue| queue.into),
-            })?;
-        }
-        if let Some(queue) = queue {
-            programs.bring_again(queue)?;
+        if let Some(ingress) = ingress {
+            ingress.prepare(&mut programs)?;
         }
         if config.role == Role::Worker {
             host::way_out(programs.network()?.mtu)?;
@@ -176,8 +147,7 @@ impl<'c> Node<'c> {
             self.looked = now;
             if self.programs.stale() {
                 tracing::info!("virtax made its maps anew: the programs are loaded over them");
-                self.programs =
-                    Self::programs(self.config, self.card.as_ref(), self.queue.as_ref())?;
+                self.programs = Self::programs(self.config, self.ingress.as_ref())?;
             }
         }
         // One that hears nobody is itself the one cut off: the others have
@@ -219,9 +189,14 @@ impl<'c> Node<'c> {
             .map(|given| (given.private, (given.machine.as_str(), given.carried)))
             .collect();
         known.settle(&machines, now);
-        match self.config.role {
-            Role::Worker => self.settle_worker(view, asked, &there, known),
-            Role::Ingress => self.settle_ingress(view, lives, known),
+        match &mut self.ingress {
+            None => self.settle_worker(view, asked, &there, known),
+            Some(ingress) => ingress.settle(
+                &mut self.programs,
+                self.config,
+                &self.carriers,
+                (view, lives, known),
+            ),
         }
     }
 
@@ -287,7 +262,7 @@ impl<'c> Node<'c> {
         self.settle_kept(view, &fresh)?;
         self.settle_arrived(view, &fresh, known)?;
         self.wake(known)?;
-        let machines = view
+        let mut machines: BTreeMap<Ipv4Addr, Owned> = view
             .given
             .iter()
             .map(|(address, given)| {
@@ -302,8 +277,10 @@ impl<'c> Node<'c> {
                 (given.private, owned)
             })
             .collect();
-        self.programs.set_machines(&machines)?;
+        // Still marked, what such a one sends goes nowhere.
         let marked: BTreeSet<Ipv4Addr> = machines.keys().copied().collect();
+        machines.retain(|private, _| !self.is_unnamed(*private, asked));
+        self.programs.set_machines(&machines)?;
         if self.marked.as_ref() != Some(&marked) {
             host::mark(&marked, &self.config.beside)?;
             self.marked = Some(marked);
@@ -347,6 +324,15 @@ impl<'c> Node<'c> {
             .filter(|(_, (_, since))| asked.is_some_and(|asked| asked > *since))
             .map(|(private, _)| *private)
             .collect())
+    }
+
+    /// Whether the tap at this address is there and nobody has said for a while
+    /// whose it is: the cluster does not answer, and a machine is new here.
+    fn is_unnamed(&self, private: Ipv4Addr, asked: Option<Instant>) -> bool {
+        let since = self.seen.get(&private).map(|(_, since)| *since);
+        since
+            .zip(asked)
+            .is_some_and(|(since, asked)| since > asked && since.elapsed() > UNNAMED)
     }
 
     /// Whether a machine has just come here that is held until the cluster says
@@ -395,7 +381,8 @@ impl<'c> Node<'c> {
                 Stand::Keep => self.keep(private, tap, word)?,
             }
         }
-        Ok(())
+        let held = self.taps.keys().copied().collect();
+        self.programs.note_only(&held)
     }
 
     /// Has what comes out of `tap` wait, if it does not yet.
@@ -404,7 +391,7 @@ impl<'c> Node<'c> {
             Entry::Occupied(held) => Ok(held.into_mut()),
             Entry::Vacant(free) => {
                 let queue = Queue::of(tap)?;
-                self.programs.hold(tap, &queue)?;
+                self.programs.hold(private, tap, &queue)?;
                 Ok(free.insert(Tap {
                     whose: None,
                     tap,
@@ -450,6 +437,9 @@ impl<'c> Node<'c> {
         drop(held.keeper);
         let whose = held.whose.as_deref().unwrap_or("one not known yet");
         tracing::info!(machine = whose, "is kept here no more");
+        // An agent that ends before the queue is gone must not leave one that
+        // says that all it sent since was held.
+        held.queue.uncover()?;
         self.programs.stop_holding(held.tap, &held.queue)?;
         held.queue.remove()?;
         // The points of a machine that is gone may be what it is being
@@ -462,7 +452,7 @@ impl<'c> Node<'c> {
         let lives_on = there.is_some() && there == held.whose.as_deref();
         if let (Some(kept), Some(client), true) = (kept, self.client.borrow().clone(), lives_on) {
             tokio::spawn(async move {
-                if let Err(error) = forget_points(&client, &kept).await {
+                if let Err(error) = forget_points(&client, &kept, keep::Whose::Ours).await {
                     tracing::warn!(machine = %kept.machine, "its points stay: {error:#}");
                 }
             });
@@ -560,70 +550,6 @@ impl<'c> Node<'c> {
             .iter()
             .map(|(private, held)| (*private, stands(private, held)))
             .collect()
-    }
-
-    /// Has what came for a machine while it was away brought to it, once it is
-    /// back. What waits for another goes to wait again as it comes out.
-    fn settle_away(&mut self, away: BTreeMap<Ipv4Addr, Instant>) -> anyhow::Result<()> {
-        let back = self.away.keys().any(|before| !away.contains_key(before));
-        self.away = away;
-        if let Some(queue) = self.queue.as_ref().filter(|_| back) {
-            queue.end_epoch()?;
-            queue.let_go()?;
-        }
-        Ok(())
-    }
-
-    fn settle_ingress(&mut self, view: &View, lives: &Lives, known: &Flows) -> anyhow::Result<()> {
-        let lease = programs::monotonic()
-            + u64::try_from(self.config.gone_after().as_nanos()).unwrap_or(u64::MAX);
-        let now = Instant::now();
-        let mut machines = BTreeMap::new();
-        let mut addresses = BTreeMap::new();
-        let mut carried = BTreeMap::new();
-        let mut away = BTreeMap::new();
-        for (address, given) in &view.given {
-            let speaks = known.speaks(given.private, |on| lives.is_heard(on, now));
-            if given.keep && !speaks {
-                let since = self.away.get(address).copied().unwrap_or(now);
-                away.insert(*address, since);
-            }
-            let is_awaited = away
-                .get(address)
-                .is_some_and(|since| now.duration_since(*since) < AWAITED);
-            let mine = self.carriers[address].as_deref() == Some(self.config.name.as_str());
-            machines.insert(
-                given.private,
-                Owned {
-                    public: address.octets(),
-                    carrier: [0; 4],
-                },
-            );
-            addresses.insert(
-                *address,
-                Held {
-                    machine: given.private.octets(),
-                    away: is_awaited.into(),
-                    until: if mine { lease } else { 0 },
-                },
-            );
-            if mine {
-                let left = self.carried.get(address).copied().unwrap_or(ANNOUNCEMENTS);
-                carried.insert(*address, left);
-            }
-        }
-        self.programs.set_machines(&machines)?;
-        self.programs.set_addresses(&addresses)?;
-        self.settle_away(away)?;
-        if let Some(card) = &self.card {
-            for (address, left) in carried.iter_mut().filter(|(_, left)| **left > 0) {
-                card.announce(*address)
-                    .with_context(|| format!("{address} is not announced"))?;
-                *left -= 1;
-            }
-        }
-        self.carried = carried;
-        Ok(())
     }
 }
 

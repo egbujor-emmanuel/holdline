@@ -18,6 +18,11 @@ const PLACE: &str = "1";
 /// [`holdline_maps::MARK`], as the tools write it.
 const MARK: &str = "0x686c";
 
+/// Where virtax hands the host what its machines on this worker send to the
+/// outside, once it has seen that each says its own address. A neighbour of the
+/// worker can write the same address, and comes in by another device.
+const FROM_MACHINES: &str = "virtax-net0";
+
 /// Until virtax says what fits its tunnel.
 const MTU: u16 = 1400;
 
@@ -115,7 +120,7 @@ pub fn marking(machines: &BTreeSet<Ipv4Addr>, beside: &[Block]) -> String {
     let _ = write!(
         text,
         "  chain from_machines {{\n    type filter hook prerouting priority raw; policy accept;\n    \
-         ip saddr @machines ip daddr != @beside meta mark set {MARK} notrack\n  }}\n}}\n"
+         iifname \"{FROM_MACHINES}\" ip saddr @machines ip daddr != @beside meta mark set {MARK} notrack\n  }}\n}}\n"
     );
     text
 }
@@ -155,7 +160,7 @@ mod tests {
         assert!(text.contains("elements = { 10.96.0.2, 10.96.0.9 }"));
         assert!(text.contains("elements = { 10.0.0.0/8 }"));
         assert!(
-            text.contains("ip saddr @machines ip daddr != @beside meta mark set 0x686c notrack")
+            text.contains("iifname \"virtax-net0\" ip saddr @machines ip daddr != @beside meta mark set 0x686c notrack")
         );
     }
 

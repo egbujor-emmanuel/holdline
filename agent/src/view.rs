@@ -6,7 +6,7 @@ use std::time::{Instant, SystemTime};
 
 use serde::{Deserialize, Serialize};
 
-use crate::seal::Carried;
+use crate::seal::{Carried, Has};
 
 /// The label that gives a machine an address of its own.
 pub const LABEL: &str = "holdline";
@@ -15,6 +15,8 @@ pub const KEEP: &str = "holdline-keep";
 /// The label a machine has that was carried on, with the name of the machine it
 /// was until then.
 pub const CARRIED: &str = "holdline-carried";
+/// The label a machine has that has its address, with since when.
+pub const HAS: &str = "holdline-has";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -143,16 +145,40 @@ pub struct Asking {
     pub on: Option<String>,
     /// The machine it was carried on from, by the agents' own word.
     pub carried: Option<Carried>,
+    /// Since when it has had its address, by the agents' own word.
+    pub has: Option<Has>,
+}
+
+/// The claim of a machine to an address, the best first.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+enum Claim {
+    /// It has it, since then.
+    Has(SystemTime),
+    /// It is the copy of one that had it since then.
+    Carried(SystemTime),
+    /// It had it a moment ago, as far as this node knows: its owner has just
+    /// written its labels anew, and the agents' own is not there again yet.
+    Had,
+    /// It asks for it.
+    Asks,
 }
 
 impl Asking {
-    /// Since when it has had its address: a copy has the lost machine's place.
-    fn since(&self) -> Option<SystemTime> {
-        self.carried.as_ref().map(|from| from.since).or(self.made)
+    fn claim(&self, before: &BTreeMap<Ipv4Addr, Given>) -> Claim {
+        let had = || {
+            let address = self.address.parse().ok()?;
+            Some(before.get(&address)?.machine == self.id)
+        };
+        match (self.has, &self.carried) {
+            (Some(has), _) => Claim::Has(has.since),
+            (None, Some(from)) => Claim::Carried(from.since),
+            (None, None) if had() == Some(true) => Claim::Had,
+            (None, None) => Claim::Asks,
+        }
     }
 }
 
-/// Why a machine that asks for an address has none.
+/// What a machine asks for and does not get.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Refused {
     pub id: String,
@@ -170,26 +196,28 @@ pub struct Lost {
 /// The addresses of the lost machines that are being carried on.
 pub type Reserved = BTreeMap<Ipv4Addr, Lost>;
 
-/// Gives each address to one machine: when several ask, to the one that has
-/// had it first, so that a later machine can never take a running one's, and
-/// every node, asked in any order, gives the same answer. Between a lost
+/// Gives each address to one machine: when several ask, to the one that has it,
+/// whichever was made first, so that none can ever take a running one's. That is
+/// written on the machine, so every node, asked in any order, gives the same
+/// answer; when none has it yet, to the one made first. Between a lost
 /// machine and its copy the address is `reserved`: one that waits for it does
 /// not get it then, and it stays the lost machine's, which is on no worker: what
 /// comes for it goes on waiting. A fork of a copy has the copy's labels, and so its place,
 /// but was made after it.
 pub fn given(
     mut asking: Vec<Asking>,
+    before: &BTreeMap<Ipv4Addr, Given>,
     reserved: &Reserved,
     pool: &[Block],
 ) -> (BTreeMap<Ipv4Addr, Given>, Vec<Refused>) {
-    asking.sort_by(|a, b| (a.since(), a.made, &a.id).cmp(&(b.since(), b.made, &b.id)));
+    asking.sort_by_cached_key(|one| (one.claim(before), one.made, one.id.clone()));
     let mut given: BTreeMap<Ipv4Addr, Given> = BTreeMap::new();
     let mut refused = Vec::new();
     for machine in asking {
         let mut refuse = |why: String| {
             refused.push(Refused {
                 id: machine.id.clone(),
-                why,
+                why: format!("has no address of its own: {why}"),
             });
         };
         let Ok(address) = machine.address.parse::<Ipv4Addr>() else {
@@ -201,14 +229,14 @@ pub fn given(
             continue;
         }
         let Some(private) = machine.private else {
-            refuse("it has no net device with an address".to_owned());
+            refuse("it has no net device with an address of the cluster's".to_owned());
             continue;
         };
         if let Some(Given {
             machine: holder, ..
         }) = given.get(&address)
         {
-            refuse(format!("{address} is {holder}'s, which had it first"));
+            refuse(format!("{address} is {holder}'s"));
             continue;
         }
         if let Some(lost) = reserved.get(&address)
@@ -224,16 +252,20 @@ pub fn given(
             ));
             continue;
         }
+        // Its address stays: it may have run under it for long.
+        let keep = machine.keep && machine.unfit.is_none();
         if let (true, Some(why)) = (machine.keep, machine.unfit) {
-            refuse(why);
-            continue;
+            refused.push(Refused {
+                id: machine.id.clone(),
+                why: format!("does not outlive its server: {why}"),
+            });
         }
         given.insert(
             address,
             Given {
                 machine: machine.id,
                 private,
-                keep: machine.keep,
+                keep,
                 on: machine.on,
                 carried: machine.carried.is_some(),
             },
@@ -310,14 +342,19 @@ mod tests {
     fn asks(id: &str, made: u64, address: &str, private: Option<&str>) -> Asking {
         Asking {
             id: id.to_owned(),
-            made: Some(SystemTime::UNIX_EPOCH + Duration::from_secs(made)),
+            made: Some(time(made)),
             address: address.to_owned(),
             private: private.map(|address| address.parse().expect("an address")),
             keep: false,
             unfit: None,
             on: None,
             carried: None,
+            has: None,
         }
+    }
+
+    fn time(seconds: u64) -> SystemTime {
+        SystemTime::UNIX_EPOCH + Duration::from_secs(seconds)
     }
 
     fn kept(machine: &str, keep: bool, on: &str) -> Given {
@@ -408,11 +445,39 @@ mod tests {
     }
 
     #[test]
-    fn the_machine_made_first_keeps_the_address_in_whatever_order_they_are_listed() {
+    fn a_machine_that_has_its_address_keeps_it_from_one_made_before() {
+        let address = "203.0.113.50";
+        let older = asks("mch_a", 1, address, Some("10.96.0.2"));
+        let holder_now = asks("mch_b", 5, address, Some("10.96.0.3"));
+        let has = |since| Some(Has { since: time(since) });
+        let has_it = Asking {
+            has: has(9),
+            ..holder_now.clone()
+        };
+        let both = |one: &Asking| vec![older.clone(), one.clone()];
+        assert_eq!(holder(both(&has_it), &Reserved::new()), ["mch_b"]);
+        // Its owner has just written its labels anew: the agents remember it.
+        let (before, _) = given(vec![has_it], &BTreeMap::new(), &Reserved::new(), &pool());
+        let (after, refused) = given(both(&holder_now), &before, &Reserved::new(), &pool());
+        assert_eq!(after, before);
+        assert_eq!(refused[0].id, "mch_a");
+        // A copy as well, whose own label is not there yet.
+        let copy = Asking {
+            carried: Some(Carried {
+                was: "mch_lost".to_owned(),
+                since: time(9),
+            }),
+            ..holder_now
+        };
+        assert_eq!(holder(both(&copy), &Reserved::new()), ["mch_b"]);
+    }
+
+    #[test]
+    fn the_machine_made_first_gets_the_address_in_whatever_order_they_are_listed() {
         let old = asks("mch_b", 1, "203.0.113.50", Some("10.96.0.2"));
         let new = asks("mch_a", 2, "203.0.113.50", Some("10.96.0.3"));
         for asking in [vec![old.clone(), new.clone()], vec![new, old]] {
-            let (given, refused) = given(asking, &Reserved::new(), &pool());
+            let (given, refused) = given(asking, &BTreeMap::new(), &Reserved::new(), &pool());
             assert_eq!(
                 given
                     .values()
@@ -433,6 +498,7 @@ mod tests {
                 asks("mch_b", 2, "yes", Some("10.96.0.3")),
                 asks("mch_c", 3, "203.0.113.51", None),
             ],
+            &BTreeMap::new(),
             &Reserved::new(),
             &pool(),
         );
@@ -441,7 +507,7 @@ mod tests {
     }
 
     fn holder(asking: Vec<Asking>, reserved: &Reserved) -> Vec<String> {
-        let (given, _) = given(asking, reserved, &pool());
+        let (given, _) = given(asking, &BTreeMap::new(), reserved, &pool());
         given.into_values().map(|given| given.machine).collect()
     }
 
@@ -450,7 +516,7 @@ mod tests {
         let address = "203.0.113.50";
         let carried = Some(Carried {
             was: "mch_lost".to_owned(),
-            since: SystemTime::UNIX_EPOCH + Duration::from_secs(1),
+            since: time(1),
         });
         let waits = asks("mch_a", 2, address, Some("10.96.0.3"));
         let copy = Asking {
@@ -478,7 +544,7 @@ mod tests {
         assert!(holder(vec![waits.clone()], &reserved(None)).is_empty());
         // Until the copy is there, what comes for it has somebody to wait for.
         let reserved = reserved(Some("10.96.0.2"));
-        let (between, _) = given(vec![waits.clone()], &reserved, &pool());
+        let (between, _) = given(vec![waits.clone()], &BTreeMap::new(), &reserved, &pool());
         let between: Vec<&Given> = between.values().collect();
         assert_eq!(between.len(), 1);
         assert_eq!(between[0].machine, "mch_lost");
@@ -486,7 +552,7 @@ mod tests {
         let copy = Asking {
             carried: Some(Carried {
                 was: "mch_lost".to_owned(),
-                since: SystemTime::UNIX_EPOCH + Duration::from_secs(1),
+                since: time(1),
             }),
             ..asks("mch_c", 5, address, Some("10.96.0.2"))
         };
@@ -494,17 +560,21 @@ mod tests {
     }
 
     #[test]
-    fn a_machine_that_cannot_be_kept_is_refused_only_if_it_asks_to_be() {
+    fn a_machine_that_cannot_be_kept_has_its_address_all_the_same_and_is_told_if_it_asks_to_be() {
         let unfit = Asking {
             unfit: Some("it has two net devices".to_owned()),
             ..asks("mch_a", 1, "203.0.113.50", Some("10.96.0.2"))
         };
-        assert_eq!(holder(vec![unfit.clone()], &Reserved::new()), ["mch_a"]);
         let kept = Asking {
             keep: true,
-            ..unfit
+            ..unfit.clone()
         };
-        assert!(holder(vec![kept], &Reserved::new()).is_empty());
+        for (one, told) in [(unfit, 0), (kept, 1)] {
+            let (given, refused) = given(vec![one], &BTreeMap::new(), &Reserved::new(), &pool());
+            assert_eq!(refused.len(), told);
+            let given: Vec<&Given> = given.values().collect();
+            assert_eq!((given[0].machine.as_str(), given[0].keep), ("mch_a", false));
+        }
     }
 
     #[test]

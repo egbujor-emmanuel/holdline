@@ -17,9 +17,8 @@ use crate::programs::Waited;
 use crate::pulse::Pulse;
 use crate::queue::Queue;
 
-/// A point's labels: the private address of the machine it is of, the worker
-/// it was taken on, and that a takeover has begun from it.
-pub const OF: &str = "holdline-of";
+/// A point's labels: the worker it was taken on, and that a takeover has begun
+/// from it.
 pub const ON: &str = "holdline-on";
 pub const TAKING: &str = "holdline-taking";
 
@@ -35,6 +34,11 @@ const SETTLES: Duration = Duration::from_secs(5);
 /// point to the next as the last one took, but never more than [`LONGEST`].
 const TIMES: u32 = 4;
 const LONGEST: Duration = Duration::from_secs(2);
+/// For this long after its first safe point here a machine gets no longer to
+/// work than its last point took. Its connections were silent and begin anew: a
+/// download grows by one step each time an answer is let go.
+const EAGER: Duration = Duration::from_secs(15);
+const EAGER_TIMES: u32 = 2;
 /// How often it is looked whether something waits, and the machine rests.
 const LOOK: Duration = Duration::from_millis(2);
 
@@ -80,20 +84,35 @@ async fn keep(
     queue: Queue,
     last_safe: Arc<Mutex<Option<Instant>>>,
 ) {
-    // A point from before covers less than what has been sent since, unheld:
-    // no takeover may begin from one.
-    until_done(&kept, "its older points are not removed", || {
-        forget_points(&client, &kept)
-    })
-    .await;
+    // Where nothing was held until now, a point from before covers less than
+    // what has been sent since, whichever worker it was taken on: no takeover
+    // may begin from one. Where an agent before this one has held it all
+    // along, its last point is good until the first of this one's is safe.
+    if !queue.is_covered() {
+        until_done(&kept, "its older points are not removed", || {
+            forget_points(&client, &kept, Whose::Any)
+        })
+        .await;
+        until_done(&kept, "that it is held is not noted", async || {
+            block_in_place(|| queue.cover())
+        })
+        .await;
+    }
     until_done(&kept, "its queue does not begin", async || {
         block_in_place(|| queue.begin())
     })
     .await;
-    let waited = until_done(&kept, "what waits is not seen", async || Waited::of(&queue)).await;
+    // Those still there go once there is a newer one.
+    let mut older: Vec<PointId> = until_done(&kept, "its older points are not known", async || {
+        let points = points_of(&client, &kept).await?;
+        Ok(points.into_iter().map(|point| point.id).collect())
+    })
+    .await;
+    let mut waited = until_done(&kept, "what waits is not seen", async || Waited::of(&queue)).await;
     let mut last: Option<PointId> = None;
     let mut covered = 0;
     let mut due = Instant::now();
+    let mut eager_until = None;
     let pulse = pulse_of(&kept, tap);
     loop {
         if last.is_some() {
@@ -118,24 +137,42 @@ async fn keep(
         )
         .await;
         let safe = round.elapsed();
-        due = round + (safe * TIMES).min(LONGEST);
+        let is_eager = Instant::now() < *eager_until.get_or_insert_with(|| Instant::now() + EAGER);
+        due = round + (safe * if is_eager { EAGER_TIMES } else { TIMES }).min(LONGEST);
         *last_safe.lock().unwrap_or_else(PoisonError::into_inner) = Some(round);
         until_done(&kept, "what it sent is not let go", async || {
             block_in_place(|| queue.let_go())
         })
         .await;
+        if let Err(error) = waited.make_room() {
+            tracing::debug!("how many wait is counted on: {error:#}");
+        }
         tracing::debug!(?ended, ?safe, let_go = ?round.elapsed(), "a round");
         if last.is_none() {
             tracing::info!(machine = %kept.machine, address = %kept.private, "is kept: a point of it is safe");
         }
-        if let Some(before) = last.replace(point) {
-            // Beside the next round: what waits need not wait for this.
-            let client = client.clone();
-            tokio::spawn(async move {
-                if let Err(error) = client.point(before).remove().await {
-                    tracing::debug!("a point stays until the machine leaves: {error}");
-                }
-            });
+        // Beside the next round: what waits need not wait for this.
+        older.extend(last.replace(point));
+        tokio::spawn(remove(client.clone(), std::mem::take(&mut older)));
+    }
+}
+
+/// Removes points that a newer one has taken the place of, each once it has
+/// settled: see [`forget_points`].
+async fn remove(client: Client, points: Vec<PointId>) {
+    for id in points {
+        let point = client.point(id);
+        let begun = Instant::now();
+        while begun.elapsed() < SETTLES
+            && point
+                .get()
+                .await
+                .is_ok_and(|point| point.state == PointState::Keeping)
+        {
+            tokio::time::sleep(AGAIN).await;
+        }
+        if let Err(error) = point.remove().await {
+            tracing::debug!("a point stays until the machine leaves: {error}");
         }
     }
 }
@@ -203,12 +240,30 @@ async fn point_of(client: &Client, kept: &Kept) -> anyhow::Result<PointId> {
         .machine(machine)
         .capture()
         .name(NAME)
-        .label(OF, kept.private.to_string())
         .label(ON, &kept.on)
         .wait()
         .await?;
     match point.state {
-        PointState::Ready if point.doubtful.is_none() => Ok(point.id),
+        PointState::Ready if point.doubtful.is_none() => {
+            // A point may become ready after its machine is removed, when only
+            // its last pieces were missing, and after a takeover has chosen an
+            // older one. If the machine is there now, whoever removes it later
+            // finds this point.
+            let machine = client
+                .machine(&point.of)
+                .get()
+                .await
+                .context("the machine is not there any more")?;
+            match machine.on.map(|on| on.to_string()) {
+                Some(on) if on == kept.on => Ok(point.id),
+                Some(on) => {
+                    // It was taken there, and says that it was taken here.
+                    client.point(point.id).remove().await?;
+                    bail!("the machine has moved to {on}")
+                }
+                None => bail!("the machine is on no worker any more"),
+            }
+        }
         PointState::Ready => {
             let _ = client.point(point.id).remove().await;
             bail!("virtax does not vouch for the point it took")
@@ -221,18 +276,29 @@ async fn point_of(client: &Client, kept: &Kept) -> anyhow::Result<PointId> {
     }
 }
 
-/// Removes the points taken of a machine on this worker, but for one that a
+/// Which of a machine's points are meant: those the agents took on this worker,
+/// or on any.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Whose {
+    Ours,
+    Any,
+}
+
+/// Removes points that the agents took of a machine, but for one that a
 /// takeover has begun from.
 ///
 /// One that is still being taken is left to settle first: virtax takes no other
 /// point of the machine for 30 seconds when one is removed under its hands. It
 /// may also be one that is never taken, and that goes after [`SETTLES`].
-pub async fn forget_points(client: &Client, kept: &Kept) -> anyhow::Result<()> {
+pub async fn forget_points(client: &Client, kept: &Kept, whose: Whose) -> anyhow::Result<()> {
     let begun = Instant::now();
     loop {
         let (open, settled): (Vec<Point>, Vec<Point>) = points_of(client, kept)
             .await?
             .into_iter()
+            .filter(|point| {
+                whose == Whose::Any || point.labels.get(ON).is_some_and(|on| *on == kept.on)
+            })
             .partition(|point| point.state == PointState::Keeping);
         let waits = !open.is_empty() && begun.elapsed() < SETTLES;
         let gone = settled
@@ -248,20 +314,16 @@ pub async fn forget_points(client: &Client, kept: &Kept) -> anyhow::Result<()> {
     }
 }
 
+/// The points that the agents took of a machine and no takeover has begun from.
 async fn points_of(client: &Client, kept: &Kept) -> anyhow::Result<Vec<Point>> {
-    let private = kept.private.to_string();
     let points = client
         .points()
         .list()
+        .of(kept.machine.as_str())
         .await
         .context("the points are not listed")?;
     Ok(points
         .into_iter()
-        .filter(|point| {
-            let labelled = |label: &str| point.labels.get(label).map(String::as_str);
-            labelled(OF) == Some(&private)
-                && labelled(ON) == Some(&kept.on)
-                && labelled(TAKING).is_none()
-        })
+        .filter(|point| point.labels.contains_key(ON) && !point.labels.contains_key(TAKING))
         .collect())
 }

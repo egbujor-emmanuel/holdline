@@ -2,9 +2,9 @@
 
 Your payment provider lets in one address, and your worker has held a connection to it open since Monday. On Wednesday the server under that worker is switched off. The address changes, the connection is gone, and nobody can let you back in before Thursday.
 
-Holdline gives a [virtax](https://github.com/boxd-sh/virtax) machine an outside address of its own. Everything it sends leaves under that address, whichever server it runs on. The connections it has opened stay open when it is moved, when the server it came from dies, and when the node that carries the address dies. With one more label they stay open when its own server dies.
+Holdline gives a [virtax](https://github.com/boxd-sh/virtax) machine an outside address of its own. Everything it sends leaves under that address, whichever server it runs on. The connections it has opened stay open when it is moved, and when the server it came from dies. With one more label they stay open when its own server dies.
 
-It runs beside virtax 0.1.26 as released. virtax is not patched, and nothing is installed in your machines.
+It runs beside virtax 0.1.26 as released. virtax is not patched, and nothing is installed in your machines. While it runs it writes to virtax in two ways only: over its API, and two of its packet maps, to say which connections a machine that arrives has open.
 
 ## Try it
 
@@ -41,7 +41,7 @@ vx machine create "$DISK" --name payments --net "eth0=$NETWORK" \
   --label holdline-keep=yes        # leave this one out unless it must outlive its server
 ```
 
-Labels can be set and removed while the machine runs. `sudo holdline status` on any node says who has which address:
+Labels can be set and removed while the machine runs. The address of new packets changes with them within a second or so, so the connections open at that moment end, as with any change of address. A machine that has an address keeps it, whoever else asks for it. `sudo holdline status` on any node says who has which address:
 
 ```
 STATUS_OUTPUT
@@ -55,7 +55,7 @@ PATH=$HOME/.cargo/bin:$PATH cargo build --release --locked
 install/install.sh up --api 10.0.0.1 --key api-key --card eth1 --addresses 198.51.100.48/28
 ```
 
-The addresses must be routed to your ingress nodes, or be free on the network of the card you name. `install/install.sh down` takes everything off again.
+The addresses must be routed to your ingress nodes, or be free on the network of the card you name. The nodes talk to each other over UDP port 7477, next to virtax's own ports. `install/install.sh down` takes everything off again.
 
 ## What was broken, and what happened
 
@@ -64,8 +64,8 @@ Every fault is real: the power of a virtual server is cut with `SIGKILL`, a cabl
 | Trial | What is broken | With Holdline | virtax as it is |
 |---|---|---|---|
 | `moved` | The machine is moved live, then the server it came from loses power | 6 of 6 go on, longest silence 0.8 s | the move is fine; 0 of 6 are left once the old server is gone |
-| | The node that carries the address is cut off from the cluster, though not from the outside | 6 of 6, 0.9 s | 0 of 6 |
-| | The node that carries it next loses power | 6 of 6, 0.9 s | 0 of 6 |
+| | The node that carries the address is cut off from the cluster, though not from the outside | 6 of 6, 0.9 s | not on its way: the worker sends by itself |
+| | The node that carries it next loses power | 6 of 6, 0.9 s | not on its way |
 | `server_lost` | The server under the machine loses power | 6 of 6, 12.4 and 14.0 s | 0 of 6, the machine is gone |
 | | The same with virtax's default wait of 30 s | 6 of 6, 28.4 and 28.7 s | 0 of 6, the machine is gone |
 | `cut_off` | The server is cut off and runs on, so there are two copies until the cable is back | 6 of 6, 6.2 s; the old copy sends nothing | |
@@ -91,7 +91,7 @@ Measured on this same setup, where the servers are virtual machines inside a vir
 | The same, slowest 1 in 100 | 28 ms | | 803 ms |
 | Memory writes by a program that never rests | 100 % | | 47 % |
 
-An address of its own costs a trip through the tunnel. Being kept costs far more, because nothing leaves before a point that covers it is safe on another server. That is why it is a label of its own. Holdline takes a point as soon as something waits and the machine is at rest, and gives a machine that never rests four times as long to work as its last point took. It suits a worker that talks to a bank, not a database.
+An address of its own costs a trip through the tunnel. Being kept costs far more, because nothing leaves before a point that covers it is safe on another server. That is why it is a label of its own. Holdline takes a point as soon as something waits and the machine is at rest, and gives a machine that never rests four times as long to work as its last point took. It suits a worker that talks to a bank, not a database. The cluster has work with it too: a kept machine that is idle is one point taken and one removed every 2 s, a busy one as many as fit.
 
 ## What is new here
 

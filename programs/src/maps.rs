@@ -9,8 +9,10 @@ use aya_ebpf::macros::map;
 use aya_ebpf::maps::{Array, HashMap, LruHashMap, PerCpuArray};
 use aya_ebpf::programs::TcContext;
 use holdline_maps::{
-    Address, Asked, Held, MOST_ADDRESSES, MOST_ASKED, MOST_TALKS, Node, Owned, Talk, count, ending,
+    Address, Asked, Held, MOST_ADDRESSES, MOST_ASKED, MOST_TALKS, MOST_WAITING, Node, Owned, Talk,
+    count, ending,
 };
+use virtax_network_maps::place;
 use virtax_network_maps::{Config, FlowKey, Host, Left, Net, PortKey, Public, most};
 
 #[map(name = "HL_MACHINES")]
@@ -22,14 +24,20 @@ static JOINED: HashMap<u32, u32> = HashMap::pinned(MOST_ADDRESSES, BPF_F_NO_PREA
 /// When a packet of a kept machine was last put to wait, by its queue.
 #[map(name = "HL_WAITED")]
 static WAITED: HashMap<u32, u64> = HashMap::pinned(MOST_ADDRESSES, BPF_F_NO_PREALLOC);
+/// How many packets were put to wait in each queue since a point was last safe.
+#[map(name = "HL_WAITING")]
+static WAITING: HashMap<u32, u32> = HashMap::pinned(MOST_ADDRESSES, BPF_F_NO_PREALLOC);
 #[map(name = "HL_NODE")]
 static NODE: Array<Node> = Array::pinned(1, 0);
 #[map(name = "HL_COUNTS")]
 static COUNTS: PerCpuArray<u64> = PerCpuArray::pinned(count::MOST, 0);
 
 /// The connections of the machines kept here, noted as they leave the machine.
+/// Each machine has its share, so that none can push out another's.
 #[map(name = "HL_TALKS")]
-static TALKS: LruHashMap<FlowKey, Talk> = LruHashMap::pinned(MOST_TALKS, 0);
+static TALKS: HashMap<FlowKey, Talk> = HashMap::pinned(MOST_TALKS, BPF_F_NO_PREALLOC);
+#[map(name = "HL_ROOM")]
+static ROOM: HashMap<Address, u32> = HashMap::pinned(MOST_ADDRESSES, BPF_F_NO_PREALLOC);
 #[map(name = "HL_ASKED")]
 static ASKED: LruHashMap<Asked, u64> = LruHashMap::pinned(MOST_ASKED, 0);
 
@@ -46,11 +54,21 @@ static LEFT: LruHashMap<FlowKey, Left> = LruHashMap::pinned(most::LEFT, 0);
 #[map(name = "VIRTAX_PUBLIC")]
 static PUBLIC: HashMap<PortKey, Public> = HashMap::pinned(most::PORTS, 0);
 
+/// The device this packet is at.
+fn here(ctx: &TcContext) -> u32 {
+    // SAFETY: the context is the program's own skb, whose ifindex a classifier may read.
+    unsafe { (*ctx.as_ptr().cast::<__sk_buff>()).ifindex }
+}
+
+/// Whether `machine` is the one whose tap this packet is at.
+pub fn is_at_its_tap(ctx: &TcContext, machine: Address) -> bool {
+    net(machine).is_some_and(|net| net.kind == place::HERE && net.place == here(ctx))
+}
+
 /// The device joined to the one this packet is at: a kept machine's queue by
 /// its tap, and its tap by the queue's other end.
 pub fn other_end(ctx: &TcContext) -> Option<u32> {
-    // SAFETY: the context is the program's own skb, whose ifindex a classifier may read.
-    let index = unsafe { (*ctx.as_ptr().cast::<__sk_buff>()).ifindex };
+    let index = here(ctx);
     // SAFETY: as in owned.
     unsafe { JOINED.get(&index).copied() }
 }
@@ -64,6 +82,23 @@ pub fn waits(queue: u32) {
         // is written whole.
         unsafe { at.write_volatile(now()) };
     }
+}
+
+/// Takes a place in `queue`, if there is one. Of two packets at once one may
+/// not be counted: this bounds the memory, and need not be exact.
+pub fn has_place(queue: u32) -> bool {
+    let Some(waiting) = WAITING.get_ptr_mut(&queue) else {
+        return true;
+    };
+    // SAFETY: the pointer is valid for the program's run.
+    unsafe {
+        let now = waiting.read_volatile();
+        if now >= MOST_WAITING {
+            return false;
+        }
+        waiting.write_volatile(now + 1);
+    }
+    true
 }
 
 pub fn owned(machine: Address) -> Option<Owned> {
@@ -109,7 +144,28 @@ pub fn opens(flow: &FlowKey) {
         ended: 0,
         _pad: 0,
     };
-    let _ = TALKS.insert(flow, &talk, 0);
+    if let Some(before) = TALKS.get_ptr_mut(flow) {
+        // SAFETY: as in says.
+        unsafe { *before = talk };
+        return;
+    }
+    let Some(room) = ROOM.get_ptr_mut(&flow.machine) else {
+        return;
+    };
+    // SAFETY: the pointer is valid for the program's run. Of two at once one
+    // may not be counted: the agent counts them all at each look.
+    let left = unsafe { room.read_volatile() };
+    if left == 0 || TALKS.insert(flow, &talk, 0).is_err() {
+        counted(count::NOT_NOTED);
+        return;
+    }
+    // SAFETY: as above.
+    unsafe { room.write_volatile(left - 1) };
+}
+
+/// Whether this is a connection of a machine that is away.
+pub fn is_noted(flow: &FlowKey) -> bool {
+    TALKS.get_ptr(flow).is_some()
 }
 
 /// Notes that a kept machine sends on a connection, and what of it that ends.

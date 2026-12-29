@@ -1,13 +1,19 @@
 """The server of a machine that has a lot is lost: a thousand connections, twelve public ports, twenty labels, tags and a
-second disk. Beside it another machine waits for the same address and must not get it, and its owner has taken a point of
-their own, which must stay. Nothing here helps: this opens connections, cuts the power and looks at what is there after."""
+second disk. Beside it another machine waits for the same address and must not get it, its owner has taken a point of
+their own, which must stay, and a kept neighbour on the same server opens tens of thousands of connections, half of them in
+its name, to push its own out of what the agents know. Nothing here helps: this opens connections, cuts the power and looks at what is there after."""
 
 import sys
 import time
 
-from common import FAR, HERE, KEPT, OWN, Outside, cut_power, log_of, points, say, start, verdict, vx, wait_until, wait_until_dead
+from common import (
+    FAR, HERE, KEPT, OWN, Outside, cut_power, log_of, packets, points, private, said_by, say, start, verdict, vx, wait_until,
+    wait_until_dead,
+)
 
 MANY, PORTS = 1000, 12
+NEXT = "203.0.113.51"  # the neighbour's address
+PAST = "opened a connection past its share, which a takeover will not know"
 LABELS = KEPT | {f"team-{n:02}": "payments " * 20 for n in range(18)}
 TAGS = {"nightly", "eu"}
 
@@ -29,11 +35,15 @@ def main() -> int:
     lost = start("own", LABELS, "python3", "-c", code, "own", FAR, str(MANY), options=options)
     wait_until(lambda: len(outside.of("own")) >= MANY, 60)
     say(f"{len(outside.of('own'))} of {MANY} connections are open")
-    ports = {vx("port", "allocate", "ports", "tcp", "--to", f"{lost}:eth0:{8000 + n}")["id"]: 8000 + n for n in range(PORTS)}
+    led_to = {8000 + n: vx("port", "allocate", "ports", "tcp", "--to", f"{lost}:eth0:{8000 + n}") for n in range(PORTS)}
+    ports, first_port = {port["id"]: to for to, port in led_to.items()}, led_to[8000]
     start("waiting", KEPT, "python3", "-c", (HERE / "inside.py").read_text(), "waiting", FAR, node="worker-1")
+    noisy = (HERE / "inside_noisy.py").read_text()
+    start("noisy", KEPT | {"holdline": NEXT}, "python3", "-c", noisy, FAR, private(lost))
     owners = vx("machine", "capture", lost, "--name", "the owners own")["id"]
     wait_until(lambda: any(p["id"] == owners and p["ready"] for p in points()), 30)
     before = len(outside.of("own")) == MANY and outside.all_say_more("own", 60)
+    say("connections the neighbour opened past its share:", (packets("worker-0") or {}).get(PAST))
 
     cut_power("worker-0")
     say("worker-0 loses power; the machine that waits for the address runs on worker-1")
@@ -42,13 +52,14 @@ def main() -> int:
 
     copy = machine_named("own")
     led = {port["id"]: port["to"] for port in vx("port", "list")["ports"]}
-    labels = {key: value for key, value in copy["labels"].items() if key != "holdline-carried"}
+    labels = {key: value for key, value in copy["labels"].items() if key not in ("holdline-carried", "holdline-has")}
     in_use = {device["disk"] for m in vx("machine", "list")["machines"] for device in m["shape"]["devices"] if "disk" in device}
     checks = {
         "every connection goes on": before and after and len(outside.of("own")) == MANY,
         "it has every label and tag": labels == LABELS and set(copy["tags"]) == TAGS,
         "every public port leads to it": all(led[p]["machine"] == copy["id"] and led[p]["port"] == to for p, to in ports.items()),
-        "the one that waits never had the address": OWN not in outside.sources.get("waiting", set()),
+        "the one that waits got out, and never by the address": OWN not in outside.sources.get("waiting", {OWN}),
+        "what was written on the second disk is there": said_by(first_port) == "on the disk\n",
         "the owner's own point is there": any(p["id"] == owners for p in points()),
         "no point of the agents' is left of the lost one": not [
             p for p in points() if p["of"] == lost and "holdline-on" in p["labels"]

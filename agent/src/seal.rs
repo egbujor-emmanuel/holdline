@@ -7,7 +7,7 @@ use std::time::{Duration, SystemTime};
 
 use virtax::Machine;
 
-use crate::view::CARRIED;
+use crate::view::{CARRIED, HAS, LABEL};
 
 const PURPOSE: &str = "holdline 2026-12-29 labels of machines and points";
 /// So much of the sum is written: 128 bits, in hex.
@@ -43,8 +43,9 @@ impl Seal {
     }
 }
 
-/// What a copy's label says: the machine it was until then, and since when
-/// the first of them has had its address.
+/// The label of a copy: the machine it was until then, and since when the first
+/// of them has had its address. It is written before the copy is there, and so
+/// cannot name it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Carried {
     pub was: String,
@@ -52,58 +53,105 @@ pub struct Carried {
 }
 
 impl Carried {
-    pub fn written(&self, seal: &Seal) -> String {
-        let since = self
-            .since
-            .duration_since(SystemTime::UNIX_EPOCH)
-            .unwrap_or_default()
-            .as_nanos()
-            .to_string();
-        let mac = seal.of(&[CARRIED, &self.was, &since]);
+    pub fn written(&self, seal: &Seal, address: &str) -> String {
+        let since = nanos(self.since);
+        let mac = seal.of(&[CARRIED, address, &self.was, &since]);
         format!("{}/{since}/{mac}", self.was)
     }
 
-    /// Reads a label, when the agents have written it.
-    pub fn read(seal: &Seal, label: &str) -> Option<Self> {
+    /// Reads a label, when the agents have written it for that address.
+    pub fn read(seal: &Seal, address: &str, label: &str) -> Option<Self> {
         let mut parts = label.split('/');
         let (was, since, mac) = (parts.next()?, parts.next()?, parts.next()?);
-        if parts.next().is_some() || !seal.holds(&[CARRIED, was, since], mac) {
+        if parts.next().is_some() || !seal.holds(&[CARRIED, address, was, since], mac) {
             return None;
         }
         Some(Self {
             was: was.to_owned(),
-            since: SystemTime::UNIX_EPOCH + Duration::from_nanos(since.parse().ok()?),
+            since: time(since)?,
         })
     }
 
     pub fn of(seal: &Seal, machine: &Machine) -> Option<Self> {
-        Self::read(seal, machine.labels.get(CARRIED)?)
+        let address = machine.labels.get(LABEL)?;
+        Self::read(seal, address, machine.labels.get(CARRIED)?)
     }
+}
+
+/// The label of a machine that has its address: since when. It names both, so
+/// on another machine, or beside another address, it says nothing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Has {
+    pub since: SystemTime,
+}
+
+impl Has {
+    pub fn written(self, seal: &Seal, machine: &str, address: &str) -> String {
+        let since = nanos(self.since);
+        let mac = seal.of(&[HAS, machine, address, &since]);
+        format!("{since}/{mac}")
+    }
+
+    pub fn read(seal: &Seal, machine: &str, address: &str, label: &str) -> Option<Self> {
+        let (since, mac) = label.split_once('/')?;
+        if !seal.holds(&[HAS, machine, address, since], mac) {
+            return None;
+        }
+        Some(Self {
+            since: time(since)?,
+        })
+    }
+
+    pub fn of(seal: &Seal, machine: &Machine) -> Option<Self> {
+        let (address, label) = (machine.labels.get(LABEL)?, machine.labels.get(HAS)?);
+        Self::read(seal, machine.id.as_ref(), address, label)
+    }
+}
+
+fn nanos(time: SystemTime) -> String {
+    time.duration_since(SystemTime::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos()
+        .to_string()
+}
+
+fn time(nanos: &str) -> Option<SystemTime> {
+    SystemTime::UNIX_EPOCH.checked_add(Duration::from_nanos(nanos.parse().ok()?))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    const ADDRESS: &str = "203.0.113.50";
+
+    fn since() -> SystemTime {
+        SystemTime::UNIX_EPOCH + Duration::from_nanos(1_798_000_000_123_456_789)
+    }
+
     fn carried() -> Carried {
         Carried {
             was: "mch_a".to_owned(),
-            since: SystemTime::UNIX_EPOCH + Duration::from_nanos(1_798_000_000_123_456_789),
+            since: since(),
         }
     }
 
     #[test]
     fn a_label_is_read_as_it_was_written_and_only_under_the_same_key() {
-        let seal = Seal::from(&[7; 32]);
-        let label = carried().written(&seal);
-        assert_eq!(Carried::read(&seal, &label), Some(carried()));
-        assert_eq!(Carried::read(&Seal::from(&[8; 32]), &label), None);
+        let (seal, other) = (Seal::from(&[7; 32]), Seal::from(&[8; 32]));
+        let label = carried().written(&seal, ADDRESS);
+        assert_eq!(Carried::read(&seal, ADDRESS, &label), Some(carried()));
+        assert_eq!(Carried::read(&other, ADDRESS, &label), None);
+        let has = Has { since: since() };
+        let label = has.written(&seal, "mch_a", ADDRESS);
+        assert_eq!(Has::read(&seal, "mch_a", ADDRESS, &label), Some(has));
+        assert_eq!(Has::read(&other, "mch_a", ADDRESS, &label), None);
     }
 
     #[test]
     fn a_label_that_someone_else_wrote_or_changed_says_nothing() {
         let seal = Seal::from(&[7; 32]);
-        let label = carried().written(&seal);
+        let label = carried().written(&seal, ADDRESS);
         let other = label.replace("mch_a", "mch_b");
         let older = label.replace("/1798", "/1698");
         for label in [
@@ -114,8 +162,21 @@ mod tests {
             &older,
             &format!("{label}/"),
         ] {
-            assert_eq!(Carried::read(&seal, label), None, "{label}");
+            assert_eq!(Carried::read(&seal, ADDRESS, label), None, "{label}");
         }
+        for label in ["", "/", "1", "1/", &label] {
+            assert_eq!(Has::read(&seal, "mch_a", ADDRESS, label), None, "{label}");
+        }
+    }
+
+    #[test]
+    fn a_label_put_on_another_machine_or_beside_another_address_says_nothing() {
+        let seal = Seal::from(&[7; 32]);
+        let label = Has { since: since() }.written(&seal, "mch_a", ADDRESS);
+        assert_eq!(Has::read(&seal, "mch_b", ADDRESS, &label), None);
+        assert_eq!(Has::read(&seal, "mch_a", "203.0.113.51", &label), None);
+        let label = carried().written(&seal, ADDRESS);
+        assert_eq!(Carried::read(&seal, "203.0.113.51", &label), None);
     }
 
     #[test]

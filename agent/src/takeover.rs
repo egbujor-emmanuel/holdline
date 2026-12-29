@@ -3,13 +3,15 @@
 //! It needs no step on the lost server, which may be cut off and still run. The
 //! machine is removed from the cluster first, and with that every point of it
 //! that is not safe yet fails: from then on nothing it sends is let go there.
-//! Only then is the newest safe point chosen, so none that has let anything go
-//! can come after it.
+//! Only then is the newest safe point chosen. One that becomes ready later
+//! still lets nothing go: the lost server asks for the machine once a point is
+//! ready, and there is none (`keep::point_of`).
 //!
 //! The agent that does this may be lost as well, at any step. So before the
 //! machine is removed all that its copy needs is written on a point of it, and
 //! what comes after that is done the same way by whoever finds such a point,
-//! as often as it takes.
+//! as often as it takes. Once a copy is made that is noted as well: a copy that
+//! is not there then was removed by its owner, and is not made again.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::net::Ipv4Addr;
@@ -18,12 +20,13 @@ use std::time::{Duration, SystemTime};
 use anyhow::Context;
 use serde::{Deserialize, Serialize};
 use virtax::{
-    Block, Client, DiskId, HostTarget, Machine, MachineId, Phase, Point, PointState, Target,
+    Block, Class, Client, DiskId, HostTarget, Machine, MachineId, Phase, Point, PointId,
+    PointState, Target,
 };
 
-use crate::cluster::{self, LABELS};
+use crate::cluster::{self, LABELS, OURS};
 use crate::keep::{ON, TAKING};
-use crate::seal::{Carried, Seal};
+use crate::seal::{Carried, Has, Seal};
 use crate::view::{CARRIED, Given, KEEP, LABEL, Lost, Reserved};
 
 /// What the machine's copy is to be, written on the point before the machine is
@@ -31,6 +34,8 @@ use crate::view::{CARRIED, Given, KEEP, LABEL, Lost, Reserved};
 const PLAN: &str = "holdline-plan-";
 /// The seal of the plan.
 const SEAL: &str = "holdline-seal";
+/// On the point with the plan, once the copy is made: which it is.
+const COPY: &str = "holdline-copy";
 /// On a disk made for a machine's copy: which machine.
 const FOR: &str = "holdline-for";
 /// So many letters virtax lets a label's value have.
@@ -82,8 +87,12 @@ pub struct Planned {
     pub of: MachineId,
     on: String,
     /// The point it is written on, and whether that is safe.
-    point: virtax::PointId,
+    point: PointId,
     ready: bool,
+    /// When that point was taken: its copy was made later.
+    taken: Option<SystemTime>,
+    /// Whether the copy has been made.
+    copied: bool,
     private: Option<Ipv4Addr>,
     plan: Plan,
 }
@@ -104,6 +113,8 @@ impl Planned {
             on: on.clone(),
             point: point.id.clone(),
             ready: point.state == PointState::Ready,
+            taken: point.made,
+            copied: point.labels.contains_key(COPY),
             private: cluster::private(&point.shape),
             plan: serde_json::from_str(&parts[2]).ok()?,
         })
@@ -111,7 +122,7 @@ impl Planned {
 }
 
 /// The labels that say `plan`, in pieces that virtax takes, or none when a
-/// point that has `others` already has no room for so many.
+/// point that has `others` already has no room for so many and [`COPY`].
 fn spread(plan: &str, others: usize) -> Option<Vec<(String, String)>> {
     let letters: Vec<char> = plan.chars().collect();
     let pieces: Vec<(String, String)> = letters
@@ -119,7 +130,7 @@ fn spread(plan: &str, others: usize) -> Option<Vec<(String, String)>> {
         .enumerate()
         .map(|(at, piece)| (format!("{PLAN}{at:02}"), piece.iter().collect()))
         .collect();
-    (others + pieces.len() <= LABELS).then_some(pieces)
+    (others + pieces.len() < LABELS).then_some(pieces)
 }
 
 fn joined(labels: &BTreeMap<String, String>) -> String {
@@ -257,12 +268,12 @@ pub async fn left_undone(
 }
 
 pub async fn run(client: &Client, seal: &Seal, task: Task) -> anyhow::Result<()> {
-    let (planned, is_written) = match task {
+    let (mut planned, is_written) = match task {
         Task::Begin { machine, from } => begin(client, seal, &machine, &from).await?,
         Task::Finish(planned) => (*planned, true),
     };
     loop {
-        match finish(client, seal, &planned).await {
+        match finish(client, seal, &mut planned).await {
             // Nobody else could end it: this agent alone knows what is left.
             Err(error) if !is_written => {
                 tracing::error!(machine = %planned.of, "is not carried on yet: {error:#}");
@@ -287,8 +298,9 @@ async fn begin(
     // them nowhere.
     let ports = client.ports().list().machine(&machine.id).await?;
     let hosts = client.hosts().list().machine(&machine.id).await?;
-    let since = Carried::of(seal, machine)
-        .map(|carried| carried.since)
+    let since = Has::of(seal, machine)
+        .map(|has| has.since)
+        .or_else(|| Carried::of(seal, machine).map(|carried| carried.since))
         .or(machine.made)
         .unwrap_or(SystemTime::UNIX_EPOCH);
     let plan = Plan {
@@ -296,7 +308,7 @@ async fn begin(
         labels: machine
             .labels
             .iter()
-            .filter(|(label, _)| *label != CARRIED)
+            .filter(|(label, _)| !OURS.contains(&label.as_str()))
             .map(|(label, value)| (label.clone(), value.clone()))
             .collect(),
         tags: machine.tags.clone(),
@@ -318,6 +330,8 @@ async fn begin(
         private: cluster::private(&point.shape),
         point: point.id,
         ready: true,
+        taken: point.made,
+        copied: false,
         plan,
     };
     client.machine(&machine.id).stop().force().await?;
@@ -350,35 +364,84 @@ async fn write(
 
 /// Makes the copy, unless it is made, leads to it what led to the machine, and
 /// forgets the takeover once the copy runs.
-async fn finish(client: &Client, seal: &Seal, planned: &Planned) -> anyhow::Result<()> {
-    let Planned { of, on, plan, .. } = planned;
+async fn finish(client: &Client, seal: &Seal, planned: &mut Planned) -> anyhow::Result<()> {
+    let (of, plan) = (planned.of.clone(), planned.plan.clone());
+    let address = plan
+        .labels
+        .get(LABEL)
+        .context("the lost machine had no address")?;
     let carried = Carried {
         was: of.to_string(),
         since: plan.since,
     }
-    .written(seal);
+    .written(seal, address);
     let made = client.machines().list().label(CARRIED, &carried).await?;
-    // A fork of the copy has its labels, and was made after it.
-    let copy = match made.into_iter().min_by_key(|machine| machine.made) {
+    let copy = match first_since(made, |machine| machine.made, planned.taken) {
         Some(copy) => copy,
+        None if planned.copied => {
+            tracing::info!(machine = %of, "its copy is removed: it is not carried on again");
+            return forget(client, &of).await;
+        }
         None => {
-            let point = newest_safe(client, of, on).await?;
-            make(client, &point, plan, &carried).await?
+            let point = newest_safe(client, &of, &planned.on).await?;
+            make(client, &point, &plan, &carried).await?
         }
     };
+    if !std::mem::replace(&mut planned.copied, true) {
+        note_copy(client, &planned.point, &copy.id).await?;
+    }
     for (port, net, to) in &plan.ports {
         let to = Target::new(&copy.id, net, *to);
-        client.port(port.as_str()).point(Some(to)).await?;
+        let led = client.port(port.as_str()).point(Some(to)).await;
+        unless_missing(led.map(drop), "public port", port)?;
     }
     for (host, to) in &plan.hosts {
         let to = HostTarget::new(&copy.id, *to);
-        client.host(host.as_str()).point(to).await?;
+        let led = client.host(host.as_str()).point(to).await;
+        unless_missing(led.map(drop), "host name", host)?;
     }
-    // The copy starts from its point: only once it runs may that go.
+    // The copy starts from its point: only once it runs may that go. And its
+    // address is its own, for as long as the plan keeps others from it.
     let runs_on = runs(client, &copy).await?;
-    forget(client, of).await?;
+    let has = Has { since: plan.since }.written(seal, copy.id.as_ref(), address);
+    cluster::note(client, &copy.id, Some(has)).await?;
+    forget(client, &of).await?;
     tracing::info!(machine = %of, as_ = %copy.id, on = %runs_on, "carried on");
     Ok(())
+}
+
+/// The copy among the machines with its label. A fork of it has its labels, and
+/// was made after it; one that was given them by hand may have been made
+/// before the point that the copy is of.
+fn first_since<T>(
+    all: Vec<T>,
+    made: impl Fn(&T) -> Option<SystemTime>,
+    since: Option<SystemTime>,
+) -> Option<T> {
+    all.into_iter()
+        .filter(|one| made(one) >= since)
+        .min_by_key(|one| made(one))
+}
+
+/// Notes on the point with the plan that the copy is made.
+async fn note_copy(client: &Client, point: &PointId, copy: &MachineId) -> anyhow::Result<()> {
+    let point = client.point(point);
+    let mut labels = point.get().await?.labels;
+    labels.insert(COPY.to_owned(), copy.to_string());
+    point.update().labels(labels).await?;
+    Ok(())
+}
+
+/// What led to the machine and is given back since leads nowhere any more, and
+/// keeps nothing from being finished.
+fn unless_missing(led: Result<(), virtax::Error>, what: &str, id: &str) -> anyhow::Result<()> {
+    match led {
+        Err(error) if error.class() == Some(Class::Missing) => {
+            tracing::warn!("a {what}, {id}, does not lead to the copy: {error}");
+            Ok(())
+        }
+        led => Ok(led?),
+    }
 }
 
 /// Waits until the copy runs, and says where.
@@ -404,18 +467,24 @@ async fn forget(client: &Client, machine: &MachineId) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// The newest point that is safe and was taken where the machine ran last.
+/// The newest point that is safe, if it was taken where the machine ran last.
 async fn newest_safe(client: &Client, machine: &MachineId, from: &str) -> anyhow::Result<Point> {
     let points = client.points().list().of(machine).await?;
-    newest_of(points, from).context("no point of it is safe: it was not kept on that worker yet")
-}
-
-fn newest_of(points: Vec<Point>, from: &str) -> Option<Point> {
-    points
+    let safe = points
         .into_iter()
         .filter(|point| point.state == PointState::Ready && point.doubtful.is_none())
-        .filter(|point| point.labels.get(ON).is_some_and(|on| on == from))
-        .max_by_key(|point| point.made)
+        .filter_map(|point| Some((point.made, point.labels.get(ON)?.clone(), point)))
+        .collect();
+    newest_of(safe, from).context("no point of it is safe: it was not kept on that worker yet")
+}
+
+/// One of an earlier stay there is not it: after that the machine has spoken
+/// elsewhere, and a newer point says so.
+fn newest_of<T>(safe: Vec<(Option<SystemTime>, String, T)>, from: &str) -> Option<T> {
+    safe.into_iter()
+        .max_by_key(|(made, _, _)| *made)
+        .filter(|(_, on, _)| on == from)
+        .map(|(_, _, point)| point)
 }
 
 async fn remove(client: &Client, machine: &Machine) -> anyhow::Result<()> {
@@ -503,9 +572,41 @@ mod tests {
         }
     }
 
+    fn at(seconds: u64) -> Option<SystemTime> {
+        Some(SystemTime::UNIX_EPOCH + Duration::from_secs(seconds))
+    }
+
+    #[test]
+    fn a_point_of_an_earlier_stay_on_the_lost_worker_is_not_carried_on_from() {
+        let first = (at(1), "w-0".to_owned(), "first stay");
+        let away = (at(2), "w-1".to_owned(), "away");
+        let again = (at(3), "w-0".to_owned(), "second stay");
+        assert_eq!(newest_of(vec![first.clone(), away.clone()], "w-0"), None);
+        assert_eq!(
+            newest_of(vec![first.clone(), away.clone()], "w-1"),
+            Some("away")
+        );
+        assert_eq!(
+            newest_of(vec![again, first, away], "w-0"),
+            Some("second stay")
+        );
+    }
+
+    #[test]
+    fn the_copy_is_the_first_with_its_label_that_was_made_after_the_point() {
+        let made = |all: &[u64]| all.iter().map(|made| at(*made)).collect::<Vec<_>>();
+        let copy = |all: &[u64]| first_since(made(all), |made| *made, at(5));
+        assert_eq!(
+            copy(&[9, 6, 2]),
+            Some(at(6)),
+            "a fork, the copy, one made before"
+        );
+        assert_eq!(copy(&[2]), None);
+    }
+
     #[test]
     fn a_plan_of_any_length_is_read_from_the_pieces_it_was_written_in() {
-        for length in [1, LETTERS, LETTERS + 1, LETTERS * 60] {
+        for length in [1, LETTERS, LETTERS + 1, LETTERS * 59] {
             let plan: String = "a\u{e9}\u{4e16}\"".chars().cycle().take(length).collect();
             let pieces = spread(&plan, 4).expect("there is room");
             assert!(pieces.iter().all(|(label, piece)| {
@@ -513,6 +614,6 @@ mod tests {
             }));
             assert_eq!(joined(&pieces.into_iter().collect()), plan);
         }
-        assert!(spread(&"a".repeat(LETTERS * 60 + 1), 4).is_none());
+        assert!(spread(&"a".repeat(LETTERS * 59 + 1), 4).is_none());
     }
 }

@@ -19,7 +19,7 @@ pub struct State {
     /// The other nodes, and whether each is heard.
     pub others: Vec<(String, bool)>,
     pub addresses: Vec<Address>,
-    /// The machines that ask for an address and have none, and why.
+    /// The machines that ask for what they do not get, and why.
     pub refused: Vec<(String, String)>,
 }
 
@@ -73,7 +73,7 @@ impl State {
             table(&mut text, &head.map(str::to_owned), &rows);
         }
         for (machine, why) in &self.refused {
-            let _ = writeln!(text, "{machine} has no address: {why}");
+            let _ = writeln!(text, "{machine} {why}");
         }
         for (node, _) in self.others.iter().filter(|(_, there)| !there) {
             let _ = writeln!(text, "{node} is not heard");
@@ -135,7 +135,10 @@ mod tests {
                 keep: true,
                 safe_ms: Some(260),
             }],
-            refused: vec![("mch_b".to_owned(), "it is mch_a's".to_owned())],
+            refused: vec![(
+                "mch_b".to_owned(),
+                "has no address of its own: it is mch_a's".to_owned(),
+            )],
         }
     }
 
@@ -146,7 +149,7 @@ mod tests {
             text.contains("203.0.113.50  mch_a    worker-0  ingress-0   yes, safe 0.2 s ago"),
             "{text}"
         );
-        assert!(text.contains("mch_b has no address: it is mch_a's"));
+        assert!(text.contains("mch_b has no address of its own: it is mch_a's"));
         assert!(
             text.contains("ingress-1 is not heard") && !text.contains("ingress-0 is not heard")
         );

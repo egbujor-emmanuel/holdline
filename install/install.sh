@@ -26,7 +26,8 @@ done
 [ -n "$api" ] && [ -r "$key" ] || usage
 if [ "$mode" = up ]; then [ -n "$addresses" ] && [ -n "$card" ] || usage; [ -x "$binary" ] || { echo "$binary is not there: cargo build --release"; exit 1; }; fi
 
-nodes=$(VIRTAX_API=$api VIRTAX_API_KEY=$(cat "$key") vx --json node list | jq -r '.members[] | select(.kind == "worker" or .kind == "ingress") | "\(.name) \(.at) \(.kind)"')
+cluster() { VIRTAX_API=$api VIRTAX_API_KEY=$(cat "$key") vx --json "$@"; }
+nodes=$(cluster node list | jq -r '.members[] | select(.kind == "worker" or .kind == "ingress") | "\(.name) \(.at) \(.kind)"')
 [ -n "$nodes" ] || { echo "the cluster has no nodes"; exit 1; }
 
 # One secret for all agents: the one a node has already, so that adding a node does not cut off the others.
@@ -57,7 +58,22 @@ up() { # name address kind
 down() {
   "${ssh[@]}" -n "$2" 'sudo systemctl disable -q --now holdline 2>/dev/null; if [ -x /usr/local/bin/holdline ]; then sudo holdline undo || exit 1; fi; sudo rm -rf /etc/systemd/system/holdline.service /etc/holdline /var/lib/holdline /run/holdline /usr/local/bin/holdline; sudo systemctl daemon-reload' && echo "$1: off" || { echo "$1: Holdline is still there"; return 1; }
 }
+# What the agents have left in the cluster: the last point of each kept machine, but for one a machine is being carried on
+# from, and their notes on the machines.
+tidy() {
+  local id machines words
+  for id in $(cluster point list | jq -r '.points[] | select(.labels["holdline-on"] and (.labels["holdline-taking"] | not)) | .id'); do
+    cluster point remove "$id" > /dev/null || echo "the point $id stays"
+  done
+  machines=$(cluster machine list)
+  for id in $(jq -r '.machines[] | select(.labels["holdline-has"]) | .id' <<< "$machines"); do
+    mapfile -d '' words < <(jq -j --arg id "$id" '.machines[] | select(.id == $id) | .labels | to_entries[] | select(.key | IN("holdline-has", "holdline-carried") | not) | "--label\u0000\(.key)=\(.value)\u0000"' <<< "$machines")
+    [ ${#words[@]} -gt 0 ] || words=(--no-labels)
+    cluster machine update "$id" "${words[@]}" > /dev/null || echo "the machine $id keeps the label holdline-has"
+  done
+}
 failed=0; jobs=()
 while read -r name at kind; do "$mode" "$name" "$at" "$kind" & jobs+=($!); done <<< "$nodes"
 for job in "${jobs[@]}"; do wait "$job" || failed=1; done
+[ "$mode" = up ] || [ $failed = 1 ] || tidy
 exit $failed
