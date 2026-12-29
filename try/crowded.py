@@ -38,6 +38,7 @@ def main() -> int:
     if len(outside.of("own")) < MANY:
         say(f"the machine is {machine_named('own')['phase']}, and says:\n{words_of(lost)}")
         say("the agent on worker-0 says:\n" + log_of("worker-0", int(STARTS)))
+        say("virtax on worker-0 says:\n" + log_of("worker-0", int(STARTS) + 20, "virtax-worker"))
         return verdict("CROWDED", False, "the machine did not open its connections")
     led_to = {8000 + n: vx("port", "allocate", "ports", "tcp", "--to", f"{lost}:eth0:{8000 + n}") for n in range(PORTS)}
     ports, first_port = {port["id"]: to for to, port in led_to.items()}, led_to[8000]

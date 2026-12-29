@@ -1,5 +1,5 @@
 # The whole of it on GitHub's own machines: five virtual servers, virtax by its own installer, Holdline on top, and every fault.
-# In a fork: Actions, then "trials", then "Run workflow". With "all", each trial has a machine of its own.
+# In a fork: Actions, then "trials", then "Run workflow". Each trial, and each time it is done, has a machine of its own.
 name: trials
 on:
   workflow_dispatch:
@@ -23,19 +23,20 @@ jobs:
       - id: plan
         env:
           TRIAL: ${{ inputs.trial }}
+          TIMES: ${{ inputs.times }}
         run: |
           all='["server_lost","moved","cut_off","stalled","crowded","rough planned","rough stopped","rough removed","rough queued","rough copied","labels","first_packet","other_traffic","speed","cost"]'
           [ "$TRIAL" = all ] || all=$(jq -cn --arg one "$TRIAL" '[$one]')
-          echo "trials=$all" >> "$GITHUB_OUTPUT"
+          echo "trials=$(jq -cn --argjson all "$all" --argjson times "$TIMES" '[range($times) as $n | $all[] | {trial: ., n: ($n + 1)}]')" >> "$GITHUB_OUTPUT"
   trials:
     needs: plan
-    name: ${{ matrix.trial }}
+    name: ${{ matrix.it.trial }} ${{ matrix.it.n }}
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
-        trial: ${{ fromJSON(needs.plan.outputs.trials) }}
+        it: ${{ fromJSON(needs.plan.outputs.trials) }}
     steps:
       - uses: actions/checkout@v7
       - name: Room for five servers
@@ -48,16 +49,13 @@ jobs:
         run: sudo try/run.sh up
       - name: Break things
         env:
-          TRIAL: ${{ matrix.trial }}
-          TIMES: ${{ inputs.times }}
+          TRIAL: ${{ matrix.it.trial }}
+          N: ${{ matrix.it.n }}
         run: |
           mkdir -p said; failed=0
-          for n in $(seq "$TIMES"); do
-            log="said/${TRIAL// /-}-$n.log"
-            # shellcheck disable=SC2086 # a trial and its word
-            sudo try/run.sh $TRIAL 2>&1 | tee "$log"
-            [ "${PIPESTATUS[0]}" = 0 ] || failed=1
-          done
+          # shellcheck disable=SC2086 # a trial and its word
+          sudo try/run.sh $TRIAL 2>&1 | tee "said/${TRIAL// /-}-$N.log"
+          [ "${PIPESTATUS[0]}" = 0 ] || failed=1
           { echo "\`\`\`"; grep -hE "PASSED|FAILED|longest silence|own/shared|answer takes|work without" said/*.log | cut -c1-200; echo "\`\`\`"; } >> "$GITHUB_STEP_SUMMARY"
           exit $failed
       - name: Who has which address
@@ -67,7 +65,7 @@ jobs:
         if: always()
         id: name
         env:
-          TRIAL: ${{ matrix.trial }}
+          TRIAL: ${{ matrix.it.trial }} ${{ matrix.it.n }}
         run: echo "name=${TRIAL// /-}" >> "$GITHUB_OUTPUT"
       - name: Everything it said
         if: always()

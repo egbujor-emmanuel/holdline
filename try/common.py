@@ -69,8 +69,8 @@ def on(node: str, command: str) -> str:
     return subprocess.run(ssh(node, command), capture_output=True, text=True).stdout
 
 
-def log_of(node: str, seconds: int) -> str:
-    return on(node, f"sudo journalctl -u holdline -o cat --no-pager --since -{seconds}s")
+def log_of(node: str, seconds: int, unit: str = "holdline") -> str:
+    return on(node, f"sudo journalctl -u {unit} -o cat --no-pager --since -{seconds}s | tail -200")
 
 
 def words_of(machine: str) -> str:
