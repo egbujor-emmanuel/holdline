@@ -22,6 +22,15 @@ def machine_named(name: str) -> dict:
     return next(m for m in vx("machine", "list")["machines"] if m["name"] == name)
 
 
+def lost_where(*nodes: str) -> None:
+    from common import on
+    look = """sudo sh -c 'for d in $(ls /sys/class/net); do s=/sys/class/net/$d/statistics; echo "$d qlen $(cat /sys/class/net/$d/tx_queue_len) rx $(cat $s/rx_packets) rxdrop $(cat $s/rx_dropped) tx $(cat $s/tx_packets) txdrop $(cat $s/tx_dropped) txerr $(cat $s/tx_errors)"; done; echo softnet; cat /proc/net/softnet_stat | cut -c1-36; tc -s qdisc show | grep -E "qdisc|dropped" | paste - - | cut -c1-200; nproc; uptime; holdline status 2>/dev/null | tail -24'"""
+    for node in nodes:
+        say(node, "\n" + on(node, look))
+    import subprocess
+    say(subprocess.run("nstat -az | grep -E 'RetransSegs|Timeouts|ListenDrops|ListenOverflows|TCPSpurious|TCPBacklogDrop'; cat /proc/net/softnet_stat | cut -c1-36; ip -s link | grep -A5 -E 'wan|ow|oi' | head -60; uptime", shell=True, capture_output=True, text=True).stdout)
+
+
 def disks() -> list[dict]:
     return vx("disk", "list")["disks"]
 
@@ -43,6 +52,7 @@ def main() -> int:
     owners = vx("machine", "capture", lost, "--name", "the owners own")["id"]
     wait_until(lambda: any(p["id"] == owners and p["ready"] for p in points()), 30)
     before = len(outside.of("own")) == MANY and outside.all_say_more("own", 60)
+    lost_where("worker-0", "ingress-0", "ingress-1")
     say("connections the neighbour opened past its share:", (packets("worker-0") or {}).get(PAST))
 
     cut_power("worker-0")
@@ -50,6 +60,7 @@ def main() -> int:
     wait_until_dead("worker-0")
     after = outside.all_say_more("own", 90)
 
+    lost_where("worker-1", "ingress-0", "ingress-1")
     begin, on_the_disk = time.monotonic(), said_by(first_port, 40)
     say(f"asked for what is on its second disk, it says {on_the_disk!r} after {time.monotonic() - begin:.1f} s")
     copy = machine_named("own")
