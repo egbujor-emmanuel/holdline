@@ -1,0 +1,457 @@
+//! This node's part: the maps and the taps here are made to say what the
+//! cluster wants and who lives.
+
+use std::collections::btree_map::Entry;
+use std::collections::{BTreeMap, BTreeSet};
+use std::net::Ipv4Addr;
+use std::time::{Instant, SystemTime};
+
+use anyhow::Context;
+use holdline_maps::{Held, Node as Here, Owned};
+use tokio::sync::watch;
+use virtax::Client;
+use virtax_network_maps::FlowKey;
+
+use crate::announce::Card;
+use crate::beats::{self, Lives};
+use crate::config::Config;
+use crate::flows::Flows;
+use crate::keep::{Keeper, Kept, forget_points};
+use crate::programs::{self, Programs};
+use crate::queue::Queue;
+use crate::run::ASK;
+use crate::view::{Given, Refused, Role, Stand, View, Whose, Word, stand};
+use crate::{host, queue, state};
+
+/// After taking an address a node says so this many times, a beat apart: one
+/// announcement may be lost.
+const ANNOUNCEMENTS: u8 = 3;
+
+/// A tap whose machine's output waits.
+struct Tap {
+    whose: Whose,
+    tap: u32,
+    queue: Queue,
+    /// Lets it go, where the machine is this worker's to keep.
+    keeper: Option<Keeper>,
+}
+
+/// This node's part.
+pub struct Node<'c> {
+    config: &'c Config,
+    client: watch::Receiver<Option<Client>>,
+    /// The taps held here, by their machines' private addresses.
+    taps: BTreeMap<Ipv4Addr, Tap>,
+    /// The taps of the machines that matter here, by their private addresses,
+    /// and when each was first seen.
+    seen: BTreeMap<Ipv4Addr, (u32, Instant)>,
+    /// The machines that were here a round ago.
+    here: BTreeSet<String>,
+    programs: Programs,
+    card: Option<Card>,
+    /// The machines the host's rules were last written for.
+    marked: Option<BTreeSet<Ipv4Addr>>,
+    /// The addresses this node carries, and how often it has yet to say so.
+    carried: BTreeMap<Ipv4Addr, u8>,
+    carriers: BTreeMap<Ipv4Addr, Option<String>>,
+    looked: Instant,
+}
+
+impl<'c> Node<'c> {
+    pub fn start(config: &'c Config, client: watch::Receiver<Option<Client>>) -> anyhow::Result<Self> {
+        let card = match (config.role, config.card.as_deref()) {
+            (Role::Ingress, Some(card)) => Some(Card::open(card)?),
+            _ => None,
+        };
+        let programs = Self::programs(config, card.as_ref())?;
+        tracing::info!(node = %config.name, role = ?config.role, "running beside virtax");
+        let mut node = Self {
+            config,
+            client,
+            taps: BTreeMap::new(),
+            seen: BTreeMap::new(),
+            here: BTreeSet::new(),
+            programs,
+            card,
+            marked: None,
+            carried: BTreeMap::new(),
+            carriers: BTreeMap::new(),
+            looked: Instant::now(),
+        };
+        if config.role == Role::Worker {
+            node.take_up()?;
+        }
+        Ok(node)
+    }
+
+    /// Takes up the taps that an agent before this one left held, for the
+    /// cluster's word to say what becomes of them.
+    fn take_up(&mut self) -> anyhow::Result<()> {
+        for tap in queue::taps()? {
+            if let Some(private) = self.programs.at(tap)? {
+                self.hold(private, tap)?;
+            }
+        }
+        Ok(())
+    }
+
+    fn programs(config: &Config, card: Option<&Card>) -> anyhow::Result<Programs> {
+        let mut programs = Programs::load(config.role)?;
+        if let Some(card) = card {
+            programs.set_node(Here {
+                card: card.index,
+                hardware: card.hardware,
+                _pad: [0; 2],
+            })?;
+        }
+        if config.role == Role::Worker {
+            host::way_out(programs.network()?.mtu)?;
+        }
+        programs.attach(config.card.as_deref())?;
+        Ok(programs)
+    }
+
+    pub fn settle(
+        &mut self,
+        view: &View,
+        asked: Option<Instant>,
+        lives: &Lives,
+        known: &mut Flows,
+    ) -> anyhow::Result<()> {
+        let now = Instant::now();
+        if now.duration_since(self.looked) >= ASK {
+            self.looked = now;
+            if self.programs.stale() {
+                tracing::info!("virtax made its maps anew: the programs are loaded over them");
+                self.programs = Self::programs(self.config, self.card.as_ref())?;
+            }
+        }
+        let there: BTreeMap<&str, Ipv4Addr> = view
+            .nodes
+            .iter()
+            .filter(|node| node.role == Role::Ingress)
+            .filter(|node| node.name == self.config.name || lives.is_there(&node.name, now))
+            .map(|node| (node.name.as_str(), node.at))
+            .collect();
+        let carriers: BTreeMap<Ipv4Addr, Option<String>> = view
+            .given
+            .keys()
+            .map(|address| {
+                let carrier = beats::carrier(*address, there.keys().copied());
+                (*address, carrier.map(ToOwned::to_owned))
+            })
+            .collect();
+        for (address, carrier) in &carriers {
+            if self.carriers.get(address) != Some(carrier) {
+                tracing::info!(%address, carrier = carrier.as_deref().unwrap_or("none"), "is carried by");
+            }
+        }
+        self.carriers = carriers;
+        match self.config.role {
+            Role::Worker => self.settle_worker(view, asked, &there, known),
+            Role::Ingress => self.settle_ingress(view),
+        }
+    }
+
+    pub fn state(&self, view: &View, lives: &Lives, refused: &[Refused]) -> state::State {
+        let now = Instant::now();
+        let age = |given: &Given| {
+            let since = self
+                .taps
+                .get(&given.private)?
+                .keeper
+                .as_ref()?
+                .safe_since()?;
+            u64::try_from(now.duration_since(since).as_millis()).ok()
+        };
+        state::State {
+            at: SystemTime::now(),
+            node: self.config.name.clone(),
+            others: view
+                .nodes
+                .iter()
+                .filter(|node| node.name != self.config.name)
+                .map(|node| (node.name.clone(), lives.is_there(&node.name, now)))
+                .collect(),
+            addresses: view
+                .given
+                .iter()
+                .map(|(address, given)| state::Address {
+                    address: *address,
+                    machine: given.machine.clone(),
+                    on: given.on.clone(),
+                    carrier: self.carriers.get(address).cloned().flatten(),
+                    keep: given.keep,
+                    safe_ms: age(given),
+                })
+                .collect(),
+            refused: refused
+                .iter()
+                .map(|refused| (refused.id.clone(), refused.why.clone()))
+                .collect(),
+        }
+    }
+
+    fn settle_worker(
+        &mut self,
+        view: &View,
+        asked: Option<Instant>,
+        there: &BTreeMap<&str, Ipv4Addr>,
+        known: &mut Flows,
+    ) -> anyhow::Result<()> {
+        // Held before it may send under its address, never after.
+        let fresh = self.look(view.given.values().map(|given| given.private), asked)?;
+        self.settle_kept(view, &fresh)?;
+        self.settle_arrived(view, &fresh, known)?;
+        let machines = view
+            .given
+            .iter()
+            .map(|(address, given)| {
+                let carrier = self.carriers[address]
+                    .as_deref()
+                    .and_then(|name| there.get(name))
+                    .map_or([0; 4], Ipv4Addr::octets);
+                let owned = Owned {
+                    public: address.octets(),
+                    carrier,
+                };
+                (given.private, owned)
+            })
+            .collect();
+        self.programs.set_machines(&machines)?;
+        let marked: BTreeSet<Ipv4Addr> = machines.keys().copied().collect();
+        if self.marked.as_ref() != Some(&marked) {
+            host::mark(&marked, &self.config.beside)?;
+            self.marked = Some(marked);
+        }
+        let untied = self
+            .programs
+            .untie(|machine| machines.contains_key(&machine))?;
+        if untied > 0 {
+            tracing::info!(
+                untied,
+                "connections of machines that moved here need their old worker no more"
+            );
+        }
+        Ok(())
+    }
+
+    /// Looks at the taps of these machines and of those held here, and answers
+    /// the ones that were there before the cluster was asked: what it said is
+    /// of the machines they are of.
+    fn look(
+        &mut self,
+        given: impl Iterator<Item = Ipv4Addr>,
+        asked: Option<Instant>,
+    ) -> anyhow::Result<BTreeSet<Ipv4Addr>> {
+        let now = Instant::now();
+        let all: BTreeSet<Ipv4Addr> = given.chain(self.taps.keys().copied()).collect();
+        let mut seen = BTreeMap::new();
+        for private in all {
+            if let Some(tap) = self.programs.tap(private)? {
+                let before = self.seen.get(&private).filter(|(was, _)| *was == tap);
+                seen.insert(private, before.copied().unwrap_or((tap, now)));
+            }
+        }
+        self.seen = seen;
+        Ok(self
+            .seen
+            .iter()
+            .filter(|(_, (_, since))| asked.is_some_and(|asked| asked > *since))
+            .map(|(private, _)| *private)
+            .collect())
+    }
+
+    /// Holds what the kept machines here send, and keeps those that run here.
+    fn settle_kept(&mut self, view: &View, fresh: &BTreeSet<Ipv4Addr>) -> anyhow::Result<()> {
+        let all: BTreeSet<Ipv4Addr> = self
+            .taps
+            .keys()
+            .copied()
+            .chain(
+                view.given
+                    .values()
+                    .filter(|given| given.keep)
+                    .map(|given| given.private),
+            )
+            .collect();
+        for private in all {
+            let tap = self.seen.get(&private).map(|(tap, _)| *tap);
+            let word = view.word(private);
+            if self
+                .taps
+                .get(&private)
+                .is_some_and(|held| Some(held.tap) != tap)
+            {
+                self.free(private, word)?;
+            }
+            let Some(tap) = tap else { continue };
+            let held = self.taps.get(&private).map(|held| &held.whose);
+            match stand(word, fresh.contains(&private), held, &self.config.name) {
+                Stand::Free => self.free(private, word)?,
+                Stand::Hold => {
+                    let held = self.hold(private, tap)?;
+                    if let Some(keeper) = held.keeper.take() {
+                        tracing::warn!(machine = %keeper.kept.machine, "is not this worker's to keep any more: what it sends here waits");
+                    }
+                }
+                Stand::Keep => self.keep(private, tap, word)?,
+            }
+        }
+        Ok(())
+    }
+
+    /// Has what comes out of `tap` wait, if it does not yet.
+    fn hold(&mut self, private: Ipv4Addr, tap: u32) -> anyhow::Result<&mut Tap> {
+        match self.taps.entry(private) {
+            Entry::Occupied(held) => Ok(held.into_mut()),
+            Entry::Vacant(free) => {
+                let queue = Queue::of(tap)?;
+                self.programs.hold(tap, &queue)?;
+                Ok(free.insert(Tap {
+                    whose: None,
+                    tap,
+                    queue,
+                    keeper: None,
+                }))
+            }
+        }
+    }
+
+    fn keep(&mut self, private: Ipv4Addr, tap: u32, word: Word<'_>) -> anyhow::Result<()> {
+        let client = self.client.borrow().clone();
+        let on = self.config.name.clone();
+        let held = self.hold(private, tap)?;
+        let Word::Given(given) = word else {
+            return Ok(());
+        };
+        held.whose = Some(given.machine.clone());
+        let Some(client) = client else {
+            return Ok(());
+        };
+        let kept = Kept {
+            machine: given.machine.clone(),
+            private,
+            on,
+        };
+        if held.keeper.is_none() {
+            held.keeper = Some(Keeper::start(client, kept, held.queue.clone()));
+        }
+        Ok(())
+    }
+
+    /// Ends the holding at a tap that is gone, or whose machine is a kept one
+    /// no more.
+    fn free(&mut self, private: Ipv4Addr, word: Word<'_>) -> anyhow::Result<()> {
+        let Some(held) = self.taps.remove(&private) else {
+            return Ok(());
+        };
+        let whose = held.whose.as_deref().unwrap_or("one not known yet");
+        tracing::info!(machine = whose, "is kept here no more");
+        self.programs.stop_holding(held.tap, &held.queue)?;
+        held.queue.remove()?;
+        // The points of a machine that is gone may be what it is being
+        // carried on from.
+        let there = match word {
+            Word::Given(given) => Some(given.machine.as_str()),
+            Word::Plain(machine) => Some(machine),
+            Word::Nobody => None,
+        };
+        let lives_on = there.is_some() && there == held.whose.as_deref();
+        if let (Some(keeper), Some(client), true) =
+            (held.keeper, self.client.borrow().clone(), lives_on)
+        {
+            let kept = keeper.kept.clone();
+            tokio::spawn(async move {
+                if let Err(error) = forget_points(&client, &kept).await {
+                    tracing::warn!(machine = %kept.machine, "its points stay: {error:#}");
+                }
+            });
+        }
+        Ok(())
+    }
+
+    /// Tells virtax's own map which connections a machine that has just come
+    /// here has open. After a live move virtax has done so itself; after a
+    /// takeover only the others remember.
+    fn settle_arrived(
+        &mut self,
+        view: &View,
+        fresh: &BTreeSet<Ipv4Addr>,
+        known: &mut Flows,
+    ) -> anyhow::Result<()> {
+        known.forget_gone(
+            |machine| view.given.values().any(|given| given.private == machine),
+            Instant::now(),
+        );
+        let mut here = BTreeSet::new();
+        for given in view.given.values() {
+            // The word of a copy may come after its tap, and until then the
+            // word is of the lost machine.
+            if !fresh.contains(&given.private) {
+                continue;
+            }
+            here.insert(given.machine.clone());
+            if given.carried && !self.here.contains(&given.machine) {
+                let flows = known.of(given.private);
+                self.programs.note_opened(&flows)?;
+                if !flows.is_empty() {
+                    tracing::info!(machine = %given.machine, flows = flows.len(), "came here with its connections");
+                }
+            }
+        }
+        self.here = here;
+        Ok(())
+    }
+
+    /// The connections of the machines kept here, for the other nodes to know.
+    pub fn opened(&mut self) -> anyhow::Result<Vec<FlowKey>> {
+        let kept: Vec<Ipv4Addr> = self.taps.keys().copied().collect();
+        let mut opened = Vec::new();
+        for machine in kept {
+            opened.extend(self.programs.opened(machine)?);
+        }
+        Ok(opened)
+    }
+
+    fn settle_ingress(&mut self, view: &View) -> anyhow::Result<()> {
+        let lease = programs::monotonic()
+            + u64::try_from(self.config.gone_after().as_nanos()).unwrap_or(u64::MAX);
+        let mut machines = BTreeMap::new();
+        let mut addresses = BTreeMap::new();
+        let mut carried = BTreeMap::new();
+        for (address, given) in &view.given {
+            let mine = self.carriers[address].as_deref() == Some(self.config.name.as_str());
+            machines.insert(
+                given.private,
+                Owned {
+                    public: address.octets(),
+                    carrier: [0; 4],
+                },
+            );
+            addresses.insert(
+                *address,
+                Held {
+                    machine: given.private.octets(),
+                    _pad: [0; 4],
+                    until: if mine { lease } else { 0 },
+                },
+            );
+            if mine {
+                let left = self.carried.get(address).copied().unwrap_or(ANNOUNCEMENTS);
+                carried.insert(*address, left);
+            }
+        }
+        self.programs.set_machines(&machines)?;
+        self.programs.set_addresses(&addresses)?;
+        if let Some(card) = &self.card {
+            for (address, left) in carried.iter_mut().filter(|(_, left)| **left > 0) {
+                card.announce(*address)
+                    .with_context(|| format!("{address} is not announced"))?;
+                *left -= 1;
+            }
+        }
+        self.carried = carried;
+        Ok(())
+    }
+}
