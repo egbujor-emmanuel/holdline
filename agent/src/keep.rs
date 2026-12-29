@@ -96,9 +96,11 @@ async fn keep(client: Client, kept: Kept, queue: Queue, last_safe: Arc<Mutex<Opt
         let ended = round.elapsed();
         // A point that fails is asked for again within the same epoch: any
         // later one covers what waited when the epoch ended as well.
-        let point = until_done(&kept, "no point of it is safe, and what it sends waits", || {
-            point_of(&client, &kept)
-        })
+        let point = until_done(
+            &kept,
+            "no point of it is safe, and what it sends waits",
+            || point_of(&client, &kept),
+        )
         .await;
         let safe = round.elapsed();
         *last_safe.lock().unwrap_or_else(PoisonError::into_inner) = Some(round);
@@ -177,7 +179,11 @@ async fn point_of(client: &Client, kept: &Kept) -> anyhow::Result<PointId> {
 /// Removes the points taken of a machine on this worker, but for one that a
 /// takeover has begun from.
 pub async fn forget_points(client: &Client, kept: &Kept) -> anyhow::Result<()> {
-    let points = client.points().list().await.context("the points are not listed")?;
+    let points = client
+        .points()
+        .list()
+        .await
+        .context("the points are not listed")?;
     let private = kept.private.to_string();
     for point in points {
         let labelled = |label: &str| point.labels.get(label).map(String::as_str);

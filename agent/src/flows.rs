@@ -88,14 +88,16 @@ impl Flows {
             .get(&machine)
             .into_iter()
             .flatten()
-            .map(|((caller, machine_port, caller_port, protocol), _)| FlowKey {
-                machine: machine.octets(),
-                caller: caller.octets(),
-                machine_port: *machine_port,
-                caller_port: *caller_port,
-                protocol: *protocol,
-                _pad: [0; 3],
-            })
+            .map(
+                |((caller, machine_port, caller_port, protocol), _)| FlowKey {
+                    machine: machine.octets(),
+                    caller: caller.octets(),
+                    machine_port: *machine_port,
+                    caller_port: *caller_port,
+                    protocol: *protocol,
+                    _pad: [0; 3],
+                },
+            )
             .collect()
     }
 
@@ -159,7 +161,8 @@ mod tests {
     }
 
     #[test]
-    fn a_connection_that_ended_is_forgotten_and_the_last_ones_stay_after_their_worker_falls_silent() {
+    fn a_connection_that_ended_is_forgotten_and_the_last_ones_stay_after_their_worker_falls_silent()
+    {
         let (mut flows, start) = (Flows::default(), Instant::now());
         flows.told(&[flow(1), flow(2)], start);
         flows.told(&[flow(2)], start + ENDED);
@@ -181,7 +184,11 @@ mod tests {
         assert_eq!(flows.of(machine), [flow(1)]);
         flows.forget_gone(|_| true, start + LINGERS);
         flows.forget_gone(|_| false, start + LINGERS * 2);
-        assert_eq!(flows.of(machine), [flow(1)], "it was there again: counted anew");
+        assert_eq!(
+            flows.of(machine),
+            [flow(1)],
+            "it was there again: counted anew"
+        );
         flows.forget_gone(|_| false, start + LINGERS * 3);
         assert!(flows.of(machine).is_empty());
     }

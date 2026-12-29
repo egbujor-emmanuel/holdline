@@ -110,10 +110,7 @@ pub struct Refused {
 /// Gives each address to one machine: the one made first when several ask,
 /// so that a later machine can never take a running one's address, and every
 /// node, asked in any order, gives the same answer.
-pub fn given(
-    mut asking: Vec<Asking>,
-    pool: &[Block],
-) -> (BTreeMap<Ipv4Addr, Given>, Vec<Refused>) {
+pub fn given(mut asking: Vec<Asking>, pool: &[Block]) -> (BTreeMap<Ipv4Addr, Given>, Vec<Refused>) {
     asking.sort_by(|a, b| (a.made, &a.id).cmp(&(b.made, &b.id)));
     let mut given: BTreeMap<Ipv4Addr, Given> = BTreeMap::new();
     let mut refused = Vec::new();
@@ -136,7 +133,10 @@ pub fn given(
             refuse("it has no net device with an address".to_owned());
             continue;
         };
-        if let Some(Given { machine: holder, .. }) = given.get(&address) {
+        if let Some(Given {
+            machine: holder, ..
+        }) = given.get(&address)
+        {
             refuse(format!("{address} is {holder}'s, which was made before it"));
             continue;
         }
@@ -180,10 +180,7 @@ impl std::str::FromStr for Block {
         let (address, length) = text.split_once('/').unwrap_or((text, "32"));
         let (address, length): (Ipv4Addr, u8) = (address.parse()?, length.parse()?);
         anyhow::ensure!(length <= 32, "{text}: a block's length is at most 32");
-        let block = Self {
-            first: 0,
-            length,
-        };
+        let block = Self { first: 0, length };
         Ok(Self {
             first: u32::from(address) & block.mask(),
             length,
@@ -235,19 +232,40 @@ mod tests {
 
     #[test]
     fn a_kept_machine_is_let_speak_only_where_the_cluster_says_it_runs() {
-        assert_eq!(stand(Some(&kept("mch_a", true, "w-0")), None, "w-0"), Stand::Keep);
-        assert_eq!(stand(Some(&kept("mch_a", true, "w-0")), None, "w-1"), Stand::Hold);
-        assert_eq!(stand(Some(&kept("mch_a", false, "w-0")), None, "w-0"), Stand::Free);
+        assert_eq!(
+            stand(Some(&kept("mch_a", true, "w-0")), None, "w-0"),
+            Stand::Keep
+        );
+        assert_eq!(
+            stand(Some(&kept("mch_a", true, "w-0")), None, "w-1"),
+            Stand::Hold
+        );
+        assert_eq!(
+            stand(Some(&kept("mch_a", false, "w-0")), None, "w-0"),
+            Stand::Free
+        );
     }
 
     #[test]
     fn a_server_that_comes_back_never_lets_its_old_copy_speak() {
         let whose = Some("mch_old".to_owned());
         let held = Some(&whose);
-        assert_eq!(stand(Some(&kept("mch_new", true, "w-1")), held, "w-0"), Stand::Hold);
-        assert_eq!(stand(Some(&kept("mch_new", true, "w-0")), held, "w-0"), Stand::Hold);
-        assert_eq!(stand(Some(&kept("mch_new", false, "w-1")), held, "w-0"), Stand::Hold);
-        assert_eq!(stand(Some(&kept("mch_new", false, "w-0")), held, "w-0"), Stand::Hold);
+        assert_eq!(
+            stand(Some(&kept("mch_new", true, "w-1")), held, "w-0"),
+            Stand::Hold
+        );
+        assert_eq!(
+            stand(Some(&kept("mch_new", true, "w-0")), held, "w-0"),
+            Stand::Hold
+        );
+        assert_eq!(
+            stand(Some(&kept("mch_new", false, "w-1")), held, "w-0"),
+            Stand::Hold
+        );
+        assert_eq!(
+            stand(Some(&kept("mch_new", false, "w-0")), held, "w-0"),
+            Stand::Hold
+        );
         assert_eq!(stand(None, held, "w-0"), Stand::Hold);
     }
 
@@ -256,13 +274,19 @@ mod tests {
         let before = kept("mch_old", true, "w-0");
         assert_eq!(stand(Some(&before), None, "w-1"), Stand::Hold);
         assert_eq!(stand(Some(&before), Some(&None), "w-1"), Stand::Hold);
-        assert_eq!(stand(Some(&kept("mch_new", true, "w-1")), Some(&None), "w-1"), Stand::Keep);
+        assert_eq!(
+            stand(Some(&kept("mch_new", true, "w-1")), Some(&None), "w-1"),
+            Stand::Keep
+        );
     }
 
     #[test]
     fn a_machine_whose_label_is_taken_off_is_free_again() {
         let given = kept("mch_a", false, "w-0");
-        assert_eq!(stand(Some(&given), Some(&Some("mch_a".to_owned())), "w-0"), Stand::Free);
+        assert_eq!(
+            stand(Some(&given), Some(&Some("mch_a".to_owned())), "w-0"),
+            Stand::Free
+        );
     }
 
     fn pool() -> Vec<Block> {
@@ -275,7 +299,13 @@ mod tests {
         let new = asks("mch_a", 2, "203.0.113.50", Some("10.96.0.3"));
         for asking in [vec![old.clone(), new.clone()], vec![new, old]] {
             let (given, refused) = given(asking, &pool());
-            assert_eq!(given.values().map(|given| given.machine.as_str()).collect::<Vec<_>>(), ["mch_b"]);
+            assert_eq!(
+                given
+                    .values()
+                    .map(|given| given.machine.as_str())
+                    .collect::<Vec<_>>(),
+                ["mch_b"]
+            );
             assert_eq!(refused.len(), 1);
             assert_eq!(refused[0].id, "mch_a");
         }
@@ -301,7 +331,12 @@ mod tests {
         assert_eq!(block.to_string(), "203.0.113.48/28");
         assert!(block.contains(Ipv4Addr::new(203, 0, 113, 63)));
         assert!(!block.contains(Ipv4Addr::new(203, 0, 113, 64)));
-        assert!("0.0.0.0/0".parse::<Block>().expect("a block").contains(Ipv4Addr::new(8, 8, 8, 8)));
+        assert!(
+            "0.0.0.0/0"
+                .parse::<Block>()
+                .expect("a block")
+                .contains(Ipv4Addr::new(8, 8, 8, 8))
+        );
         assert!("203.0.113.0/33".parse::<Block>().is_err());
     }
 }

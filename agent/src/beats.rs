@@ -56,7 +56,9 @@ pub fn read<'b>(key: &[u8; 32], bytes: &'b [u8], now: SystemTime) -> Option<Hear
 
 fn millis(at: SystemTime) -> u64 {
     at.duration_since(SystemTime::UNIX_EPOCH)
-        .map_or(0, |since| u64::try_from(since.as_millis()).unwrap_or(u64::MAX))
+        .map_or(0, |since| {
+            u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
+        })
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -150,7 +152,10 @@ mod tests {
     fn a_beat_is_read_by_its_key_alone_and_whole() {
         let bytes = beat(&KEY, "ingress-0", b"flows", at(0));
         let heard = read(&KEY, &bytes, at(5)).expect("it is whole");
-        assert_eq!((heard.name, heard.flows), ("ingress-0", b"flows".as_slice()));
+        assert_eq!(
+            (heard.name, heard.flows),
+            ("ingress-0", b"flows".as_slice())
+        );
         assert_eq!(read(&[8; 32], &bytes, at(5)), None);
         for index in 0..bytes.len() {
             let mut changed = bytes.clone();
@@ -166,7 +171,11 @@ mod tests {
         assert_eq!(read(&KEY, &bytes, at(31_000)), None);
         let start = Instant::now();
         let mut lives = Lives::new(GONE, BACK, start);
-        let heard = Heard { name: "ingress-0", at: 9, flows: &[] };
+        let heard = Heard {
+            name: "ingress-0",
+            at: 9,
+            flows: &[],
+        };
         assert!(lives.heard(&heard, start));
         assert!(!lives.heard(&heard, start + GONE));
         assert!(!lives.is_there("ingress-0", start + GONE + Duration::from_millis(1)));
@@ -176,13 +185,27 @@ mod tests {
     fn a_node_that_comes_back_is_used_once_it_has_stayed() {
         let start = Instant::now();
         let mut lives = Lives::new(GONE, BACK, start);
-        lives.heard(&Heard { name: "a", at: 1, flows: &[] }, start);
+        lives.heard(
+            &Heard {
+                name: "a",
+                at: 1,
+                flows: &[],
+            },
+            start,
+        );
         assert!(lives.is_there("a", start));
         let back = start + Duration::from_secs(10);
         assert!(!lives.is_there("a", back));
         for beat in 0..=30u32 {
             let now = back + Duration::from_millis(100) * beat;
-            lives.heard(&Heard { name: "a", at: 2 + u64::from(beat), flows: &[] }, now);
+            lives.heard(
+                &Heard {
+                    name: "a",
+                    at: 2 + u64::from(beat),
+                    flows: &[],
+                },
+                now,
+            );
             assert_eq!(lives.is_there("a", now), beat == 30, "beat {beat}");
         }
     }
@@ -194,7 +217,10 @@ mod tests {
         let mut carried = [0; 3];
         for address in addresses {
             let before = carrier(address, all).expect("one carries it");
-            carried[all.iter().position(|name| *name == before).expect("one of them")] += 1;
+            carried[all
+                .iter()
+                .position(|name| *name == before)
+                .expect("one of them")] += 1;
             let after = carrier(address, all.into_iter().filter(|name| *name != "ingress-1"));
             if before != "ingress-1" {
                 assert_eq!(after, Some(before));

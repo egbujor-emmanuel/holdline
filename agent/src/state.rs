@@ -34,6 +34,14 @@ pub struct Address {
     pub safe_ms: Option<u64>,
 }
 
+/// The state and what became of the packets, for programs to read.
+#[derive(Debug, Serialize)]
+pub struct Said {
+    #[serde(flatten)]
+    pub state: State,
+    pub packets: serde_json::Map<String, serde_json::Value>,
+}
+
 pub fn read() -> anyhow::Result<State> {
     let bytes = std::fs::read(FILE).context("no agent has run on this node since it started")?;
     Ok(serde_json::from_slice(&bytes)?)
@@ -55,7 +63,13 @@ impl State {
         if rows.is_empty() {
             text.push_str("No machine asks for an address of its own.\n");
         } else {
-            let head = ["ADDRESS", "MACHINE", "ON", "CARRIED BY", "OUTLIVES ITS SERVER"];
+            let head = [
+                "ADDRESS",
+                "MACHINE",
+                "ON",
+                "CARRIED BY",
+                "OUTLIVES ITS SERVER",
+            ];
             table(&mut text, &head.map(str::to_owned), &rows);
         }
         for (machine, why) in &self.refused {
@@ -70,7 +84,8 @@ impl State {
 
 impl Address {
     fn row(&self) -> [String; 5] {
-        let or = |name: &Option<String>, none: &str| name.clone().unwrap_or_else(|| none.to_owned());
+        let or =
+            |name: &Option<String>, none: &str| name.clone().unwrap_or_else(|| none.to_owned());
         let kept = match (self.keep, self.safe_ms) {
             (false, _) => "no".to_owned(),
             (true, None) => "asked for; its worker says more".to_owned(),
@@ -108,7 +123,10 @@ mod tests {
         State {
             at: SystemTime::UNIX_EPOCH,
             node: "worker-0".to_owned(),
-            others: vec![("ingress-0".to_owned(), true), ("ingress-1".to_owned(), false)],
+            others: vec![
+                ("ingress-0".to_owned(), true),
+                ("ingress-1".to_owned(), false),
+            ],
             addresses: vec![Address {
                 address: Ipv4Addr::new(203, 0, 113, 50),
                 machine: "mch_a".to_owned(),
@@ -124,9 +142,14 @@ mod tests {
     #[test]
     fn it_says_who_has_what_who_was_refused_and_who_is_not_heard() {
         let text = state().told(SystemTime::UNIX_EPOCH);
-        assert!(text.contains("203.0.113.50  mch_a    worker-0  ingress-0   yes, safe 0.2 s ago"), "{text}");
+        assert!(
+            text.contains("203.0.113.50  mch_a    worker-0  ingress-0   yes, safe 0.2 s ago"),
+            "{text}"
+        );
         assert!(text.contains("mch_b has no address: it is mch_a's"));
-        assert!(text.contains("ingress-1 is not heard") && !text.contains("ingress-0 is not heard"));
+        assert!(
+            text.contains("ingress-1 is not heard") && !text.contains("ingress-0 is not heard")
+        );
         assert!(!text.contains("has not run"));
     }
 

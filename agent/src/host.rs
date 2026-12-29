@@ -28,7 +28,9 @@ pub fn way_out(mtu: u16) -> anyhow::Result<()> {
     ip(&["link", "set", DEVICE, "mtu", &mtu, "arp", "off", "up"])?;
     ip(&["route", "replace", "default", "dev", DEVICE, "table", TABLE])?;
     if !ip(&["rule", "show"])?.contains(MARK) {
-        ip(&["rule", "add", "fwmark", MARK, "lookup", TABLE, "priority", PLACE])?;
+        ip(&[
+            "rule", "add", "fwmark", MARK, "lookup", TABLE, "priority", PLACE,
+        ])?;
     }
     Ok(())
 }
@@ -38,7 +40,8 @@ pub fn way_out(mtu: u16) -> anyhow::Result<()> {
 /// hold on this worker what is to outlive it.
 pub fn marking(machines: &BTreeSet<Ipv4Addr>, beside: &[Block]) -> String {
     let joined = |all: Vec<String>| all.join(", ");
-    let mut text = String::from("table ip holdline {}\ndelete table ip holdline\ntable ip holdline {\n");
+    let mut text =
+        String::from("table ip holdline {}\ndelete table ip holdline\ntable ip holdline {\n");
     let machines = joined(machines.iter().map(ToString::to_string).collect());
     let beside = joined(beside.iter().map(ToString::to_string).collect());
     let set = |text: &mut String, name: &str, kind: &str, elements: &str| {
@@ -95,7 +98,9 @@ mod tests {
         let text = marking(&machines, &beside);
         assert!(text.contains("elements = { 10.96.0.2, 10.96.0.9 }"));
         assert!(text.contains("elements = { 10.0.0.0/8 }"));
-        assert!(text.contains("ip saddr @machines ip daddr != @beside meta mark set 0x686c notrack"));
+        assert!(
+            text.contains("ip saddr @machines ip daddr != @beside meta mark set 0x686c notrack")
+        );
     }
 
     #[test]

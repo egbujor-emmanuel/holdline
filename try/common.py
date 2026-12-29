@@ -1,0 +1,220 @@
+"""What the trials share: the far side of every connection, the cluster's command line, and how to break a server."""
+
+import hashlib
+import json
+import os
+import socket
+import socketserver
+import subprocess
+import sys
+import threading
+import time
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Callable, Iterable
+
+RIG = Path("/var/lib/rig")
+HERE = Path(__file__).parent
+FAR = "203.0.113.200"  # a server on the outside: this host
+OWN = "203.0.113.50"  # the address the machine asks for
+LANS = {"ctl-0": 10, "worker-0": 20, "worker-1": 21, "ingress-0": 30, "ingress-1": 31}
+OWN_ADDRESS = {"holdline": OWN}
+KEPT = {"holdline": OWN, "holdline-keep": "yes"}
+TICKS, LOADS = 4, 2  # what inside.py opens in each machine
+STUCK = 5.0  # a connection silent this long at the end of a phase is lost
+BLOCK = 1024  # times a SHA-256, in one piece of a download
+
+_begun = time.monotonic()
+_env = dict(os.environ)
+for _line in (RIG / "vx.env").read_text().replace("export ", "").split():
+    _name, _, _value = _line.partition("=")
+    _env[_name] = _value
+
+
+def say(*words: object) -> None:
+    print(f"{time.monotonic() - _begun:7.2f}", *words, flush=True)
+
+
+def verdict(name: str, passed: bool, *why: object) -> int:
+    say(name, "PASSED" if passed else "FAILED", *why)
+    return 0 if passed else 1
+
+
+def vx(*words: str) -> Any:
+    done = subprocess.run(["vx", "--json", *words], env=_env, capture_output=True, text=True)
+    if done.returncode:
+        sys.exit(f"vx {' '.join(words[:3])}: {done.stdout} {done.stderr}")
+    return json.loads(done.stdout) if done.stdout.strip().startswith(("{", "[")) else done.stdout
+
+
+def machines() -> list[dict]:
+    return vx("machine", "list")["machines"]
+
+
+def points() -> list[dict]:
+    return vx("point", "list")["points"]
+
+
+def on(node: str, command: str) -> str:
+    """Runs a command on one of the cluster's nodes."""
+    ssh = ["ssh", "-F", str(RIG / "ssh_config"), f"10.77.0.{LANS[node]}", command]
+    return subprocess.run(ssh, capture_output=True, text=True).stdout
+
+
+def log_of(node: str, seconds: int) -> str:
+    return on(node, f"sudo journalctl -u holdline -o cat --no-pager --since -{seconds}s")
+
+
+def cut_power(node: str) -> None:
+    """The node is a virtual machine of this host, and ends at once, as a server does when its power is cut."""
+    subprocess.run(["systemctl", "kill", "-s", "KILL", f"rig-{node}"], check=True)
+
+
+def kill_agent(node: str) -> None:
+    on(node, "sudo systemctl kill -s KILL holdline")
+
+
+def wait_until(what: Callable[[], object], within: float, every: float = 0.2) -> bool:
+    until = time.monotonic() + within
+    while time.monotonic() < until:
+        if what():
+            return True
+        time.sleep(every)
+    return False
+
+
+def wait_until_dead(node: str) -> None:
+    def dead() -> bool:
+        return any(n["name"] == node and n["health"] == "dead" for n in vx("node", "list")["members"])
+
+    say(f"the cluster says {node} is dead" if wait_until(dead, 90) else f"the cluster never gave {node} up")
+
+
+@dataclass
+class Flow:
+    """One connection a machine opened, as the far side sees it."""
+
+    machine: str
+    kind: str  # tick: a number and its echo, over and over; load: a download without an end
+    source: str
+    at: list[float] = field(default_factory=list)  # when something was exchanged
+    end: str | None = None
+    wrong: str | None = None
+
+    def silence(self, begin: float, end: float) -> float:
+        times = [begin, *(at for at in self.at if begin <= at <= end), end]
+        return max(b - a for a, b in zip(times, times[1:]))
+
+    def goes_on(self, now: float, within: float = STUCK) -> bool:
+        return self.end is None and self.wrong is None and bool(self.at) and self.at[-1] > now - within
+
+
+@dataclass(frozen=True)
+class Went:
+    """How the connections of one machine did in a phase of a trial."""
+
+    going: int
+    all: int
+    silence: float
+
+    @property
+    def well(self) -> bool:
+        return self.going == self.all == TICKS + LOADS
+
+
+class Outside:
+    """The far side. It holds its end of each connection open and never opens one itself."""
+
+    def __init__(self) -> None:
+        self.flows: list[Flow] = []
+        self.sources: dict[str, set[str]] = {}  # of the new connection each machine makes every second
+        outside = self
+
+        class Handler(socketserver.BaseRequestHandler):
+            def handle(self) -> None:
+                outside._serve(self.request, self.client_address[0])
+
+        class Server(socketserver.ThreadingTCPServer):
+            allow_reuse_address = daemon_threads = True
+            request_queue_size = 64
+
+        threading.Thread(target=Server((FAR, 9000), Handler).serve_forever, daemon=True).start()
+
+    def _serve(self, s: socket.socket, source: str) -> None:
+        s.setsockopt(socket.SOL_SOCKET, socket.SO_SNDBUF, 131072)
+        lines = s.makefile("rb")
+        what, machine, _ = lines.readline().decode().split()
+        if what == "new":
+            self.sources.setdefault(machine, set()).add(source)
+            return
+        flow = Flow(machine, what, source)
+        self.flows.append(flow)
+        try:
+            (self._echo if what == "tick" else self._send)(s, lines, flow)
+            flow.end = flow.end or "closed"
+        except OSError as error:
+            flow.end = str(error)
+
+    @staticmethod
+    def _echo(s: socket.socket, lines: Iterable[bytes], flow: Flow) -> None:
+        for i, line in enumerate(lines):
+            if line != b"%d\n" % i:
+                flow.wrong = f"{line[:40]!r} in place of {i}"
+                return
+            s.sendall(line)
+            flow.at.append(time.monotonic())
+
+    @staticmethod
+    def _send(s: socket.socket, _: Iterable[bytes], flow: Flow) -> None:
+        for i in range(sys.maxsize):
+            s.sendall(hashlib.sha256(b"%d" % i).digest() * BLOCK)
+            flow.at.append(time.monotonic())
+            time.sleep(0.05)
+
+    def of(self, machine: str) -> list[Flow]:
+        return [flow for flow in self.flows if flow.machine == machine]
+
+    def all_answer(self, machine: str, within: float = 1.0) -> bool:
+        now = time.monotonic()
+        return all(flow.goes_on(now, within) for flow in self.of(machine))
+
+    def phase(self, what: str, begin: float, *names: str) -> dict[str, Went]:
+        """Says how each machine's connections did from `begin` until now."""
+        end, went = time.monotonic(), {}
+        for name in names:
+            flows = self.of(name)
+            going = sum(flow.goes_on(end) for flow in flows)
+            went[name] = Went(going, len(flows), max(flow.silence(begin, end) for flow in flows))
+            say(
+                f"{what:44} {name:7} {going} of {len(flows)} connections go on, longest silence"
+                f" {went[name].silence:5.2f} s, seen from {', '.join(sorted({flow.source for flow in flows}))}"
+            )
+        return went
+
+
+def the_disk() -> str:
+    return next(d["id"] for d in vx("disk", "list")["disks"] if d["name"] == "python")
+
+
+def the_network() -> str:
+    return next(n["id"] for n in vx("network", "list")["networks"] if n["name"] == "web")
+
+
+def start(name: str, labels: dict[str, str], *command: str, options: Iterable[str] = ()) -> str:
+    """Starts a machine on worker-0 and gives its id."""
+    disk = vx("disk", "copy", the_disk(), "--name", f"trial-{name}")["id"]
+    marked = [word for key, value in labels.items() for word in ("--label", f"{key}={value}")]
+    size = ["--cpus", "1", "--memory", "512M", "--on", "worker-0", "--net", f"eth0={the_network()}"]
+    return vx("machine", "create", disk, "--name", name, *size, *marked, *options, "--", *command)["id"]
+
+
+def start_talking(outside: Outside, asked: dict[str, dict[str, str]]) -> dict[str, str]:
+    """Starts machines that open six connections each, and gives their ids once all are open."""
+    code = (HERE / "inside.py").read_text()
+    ids = {name: start(name, labels, "python3", "-c", code, name, FAR) for name, labels in asked.items()}
+    wanted = (TICKS + LOADS) * len(asked)
+    wait_until(lambda: len(outside.flows) >= wanted, 40)
+    say(f"{len(outside.flows)} of {wanted} connections open, from {', '.join(asked)}")
+    if len(outside.flows) < wanted:
+        sys.exit("the machines did not open their connections")
+    return ids

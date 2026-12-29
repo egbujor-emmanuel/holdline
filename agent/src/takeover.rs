@@ -56,8 +56,7 @@ struct Plan {
 }
 
 pub fn is_kept(machine: &Machine) -> bool {
-    machine.labels.contains_key(LABEL)
-        && machine.labels.get(KEEP).is_some_and(|keep| keep == "yes")
+    machine.labels.contains_key(LABEL) && machine.labels.get(KEEP).is_some_and(|keep| keep == "yes")
 }
 
 /// The machines to take over: kept, meant to run, and on a worker that is
@@ -175,7 +174,11 @@ async fn runs(client: &Client, made: &Machine) -> anyhow::Result<String> {
 /// Removes every point of a machine that is gone and has been carried on.
 async fn forget(client: &Client, machine: &MachineId) -> anyhow::Result<()> {
     for point in client.points().list().of(machine).await? {
-        client.point(&point.id).remove().await.context("a point of the lost machine stays")?;
+        client
+            .point(&point.id)
+            .remove()
+            .await
+            .context("a point of the lost machine stays")?;
     }
     Ok(())
 }

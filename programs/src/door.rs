@@ -94,7 +94,9 @@ pub fn door(ctx: &TcContext) -> i32 {
     let Some(config) = maps::config() else {
         return dropped(count::BROKEN);
     };
-    if packet.readdress(ctx, End::Destination, held.machine).is_err()
+    if packet
+        .readdress(ctx, End::Destination, held.machine)
+        .is_err()
         || ctx.store(0, &hardware(held.machine), 0).is_err()
         || ctx.store(6, &hardware(config.this), 0).is_err()
     {

@@ -23,7 +23,7 @@ const FILE: &str = "/etc/holdline/holdline.toml";
 
 const USAGE: &str = "\
 holdline run [FILE]    keep this node's part (FILE is /etc/holdline/holdline.toml unless given)
-holdline status        who has which address, and what became of the packets on this node
+holdline status        who has which address, and what became of the packets on this node; --json for programs
 holdline undo          take everything of holdline's off this node";
 
 fn main() -> anyhow::Result<()> {
@@ -44,6 +44,17 @@ fn main() -> anyhow::Result<()> {
             for (what, count) in programs::counts()? {
                 println!("{count:>12}  {what}");
             }
+            Ok(())
+        }
+        ["status", "--json"] => {
+            let counts = programs::counts()?
+                .into_iter()
+                .map(|(what, count)| (what.into(), count.into()));
+            let said = state::Said {
+                state: state::read()?,
+                packets: counts.collect(),
+            };
+            println!("{}", serde_json::to_string_pretty(&said)?);
             Ok(())
         }
         ["undo"] => {

@@ -228,7 +228,12 @@ impl GivenUp {
     /// given up and that are not heard here either. One that is heard may be
     /// well and have reported late, so it is left for a while; if the cluster
     /// still says so then, nothing can be kept safe on it any more.
-    fn lost(&mut self, dead: BTreeSet<String>, there: &BTreeSet<String>, now: Instant) -> BTreeSet<String> {
+    fn lost(
+        &mut self,
+        dead: BTreeSet<String>,
+        there: &BTreeSet<String>,
+        now: Instant,
+    ) -> BTreeSet<String> {
         self.0.retain(|name, _| dead.contains(name));
         dead.into_iter()
             .filter(|name| {
@@ -251,7 +256,11 @@ struct Following {
 impl Following {
     /// While the cluster does not answer, what it last said stands.
     async fn follow(mut self, tell: watch::Sender<View>, refuse: watch::Sender<Vec<Refused>>) {
-        let Ok(client) = self.client.wait_for(Option::is_some).await.map(|client| client.clone())
+        let Ok(client) = self
+            .client
+            .wait_for(Option::is_some)
+            .await
+            .map(|client| client.clone())
         else {
             return;
         };
@@ -282,7 +291,9 @@ impl Following {
                 }
                 Err(error) => {
                     if !std::mem::replace(&mut silent, true) {
-                        tracing::warn!("the cluster does not answer, what it said stands: {error:#}");
+                        tracing::warn!(
+                            "the cluster does not answer, what it said stands: {error:#}"
+                        );
                     }
                 }
             }
@@ -328,7 +339,8 @@ impl Following {
 }
 
 fn locked<T>(what: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
-    what.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+    what.lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
 /// A tap whose machine's output waits.
@@ -396,12 +408,7 @@ impl<'c> Node<'c> {
         Ok(programs)
     }
 
-    fn settle(
-        &mut self,
-        view: &View,
-        lives: &Lives,
-        known: &mut Flows,
-    ) -> anyhow::Result<()> {
+    fn settle(&mut self, view: &View, lives: &Lives, known: &mut Flows) -> anyhow::Result<()> {
         let now = Instant::now();
         if now.duration_since(self.looked) >= ASK {
             self.looked = now;
@@ -440,7 +447,12 @@ impl<'c> Node<'c> {
     fn state(&self, view: &View, lives: &Lives, refused: &[Refused]) -> state::State {
         let now = Instant::now();
         let age = |given: &Given| {
-            let since = self.taps.get(&given.private)?.keeper.as_ref()?.safe_since()?;
+            let since = self
+                .taps
+                .get(&given.private)?
+                .keeper
+                .as_ref()?
+                .safe_since()?;
             u64::try_from(now.duration_since(since).as_millis()).ok()
         };
         state::State {
@@ -505,25 +517,40 @@ impl<'c> Node<'c> {
             .programs
             .untie(|machine| machines.contains_key(&machine))?;
         if untied > 0 {
-            tracing::info!(untied, "connections of machines that moved here need their old worker no more");
+            tracing::info!(
+                untied,
+                "connections of machines that moved here need their old worker no more"
+            );
         }
         Ok(())
     }
 
     /// Holds what the kept machines here send, and keeps those that run here.
     fn settle_kept(&mut self, view: &View) -> anyhow::Result<()> {
-        let given: BTreeMap<Ipv4Addr, &Given> =
-            view.given.values().map(|given| (given.private, given)).collect();
+        let given: BTreeMap<Ipv4Addr, &Given> = view
+            .given
+            .values()
+            .map(|given| (given.private, given))
+            .collect();
         let all: BTreeSet<Ipv4Addr> = self
             .taps
             .keys()
             .copied()
-            .chain(given.iter().filter(|(_, given)| given.keep).map(|(private, _)| *private))
+            .chain(
+                given
+                    .iter()
+                    .filter(|(_, given)| given.keep)
+                    .map(|(private, _)| *private),
+            )
             .collect();
         for private in all {
             let tap = self.programs.tap(private)?;
             let given = given.get(&private).copied();
-            if self.taps.get(&private).is_some_and(|held| Some(held.tap) != tap) {
+            if self
+                .taps
+                .get(&private)
+                .is_some_and(|held| Some(held.tap) != tap)
+            {
                 self.free(private, given)?;
             }
             let Some(tap) = tap else { continue };
@@ -706,8 +733,14 @@ mod tests {
         let (mut given_up, start, there) = (GivenUp::default(), Instant::now(), names(&["w-0"]));
         assert!(given_up.lost(names(&["w-0"]), &there, start).is_empty());
         let late = start + DOUBT;
-        assert_eq!(given_up.lost(names(&["w-0"]), &there, late), names(&["w-0"]));
+        assert_eq!(
+            given_up.lost(names(&["w-0"]), &there, late),
+            names(&["w-0"])
+        );
         assert!(given_up.lost(names(&[]), &there, late).is_empty());
-        assert!(given_up.lost(names(&["w-0"]), &there, late).is_empty(), "counted anew");
+        assert!(
+            given_up.lost(names(&["w-0"]), &there, late).is_empty(),
+            "counted anew"
+        );
     }
 }

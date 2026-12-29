@@ -176,7 +176,12 @@ impl Programs {
     /// Has what comes out of `tap` wait in `queue`. From when this returns
     /// nothing the machine sends goes past it, whether an agent runs or not.
     pub fn hold(&mut self, tap: u32, queue: &Queue) -> anyhow::Result<()> {
-        self.hook("let_go", queue.out, TcAttachType::Ingress, &format!("let_go_{tap}"))?;
+        self.hook(
+            "let_go",
+            queue.out,
+            TcAttachType::Ingress,
+            &format!("let_go_{tap}"),
+        )?;
         let mut waited = self.hash::<u32, u64>(name::WAITED)?;
         if waited.get(&queue.into, 0).is_err() {
             waited.insert(&queue.into, &0, 0)?;

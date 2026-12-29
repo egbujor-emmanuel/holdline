@@ -31,8 +31,17 @@ fn index(device: &str) -> anyhow::Result<u32> {
 
 /// Gives `device` the discipline, holding from the first packet on.
 fn plug(device: &str) -> anyhow::Result<()> {
-    run("tc", &["qdisc", "add", "dev", device, "root", "plug", "limit", LIMIT])?;
-    run("tc", &["qdisc", "change", "dev", device, "root", "plug", "block"]).map(drop)
+    run(
+        "tc",
+        &[
+            "qdisc", "add", "dev", device, "root", "plug", "limit", LIMIT,
+        ],
+    )?;
+    run(
+        "tc",
+        &["qdisc", "change", "dev", device, "root", "plug", "block"],
+    )
+    .map(drop)
 }
 
 impl Queue {
@@ -40,14 +49,22 @@ impl Queue {
     pub fn of(tap: u32) -> anyhow::Result<Self> {
         let (name, out) = (format!("hl{tap}"), format!("hl{tap}o"));
         if index(&name).is_err() {
-            run("ip", &["link", "add", &name, "mtu", MTU, "type", "veth", "peer", "name", &out, "mtu", MTU])?;
+            run(
+                "ip",
+                &[
+                    "link", "add", &name, "mtu", MTU, "type", "veth", "peer", "name", &out, "mtu",
+                    MTU,
+                ],
+            )?;
             for device in [&name, &out] {
-                std::fs::write(format!("/proc/sys/net/ipv6/conf/{device}/disable_ipv6"), "1").or_else(
-                    |error| match error.kind() {
-                        std::io::ErrorKind::NotFound => Ok(()),
-                        _ => Err(error),
-                    },
-                )?;
+                std::fs::write(
+                    format!("/proc/sys/net/ipv6/conf/{device}/disable_ipv6"),
+                    "1",
+                )
+                .or_else(|error| match error.kind() {
+                    std::io::ErrorKind::NotFound => Ok(()),
+                    _ => Err(error),
+                })?;
             }
             // Holding from the first packet on: the discipline is there
             // before the device is up.
@@ -78,12 +95,24 @@ impl Queue {
 
     /// Ends an epoch: what waits now is let go together, at the next `let_go`.
     pub fn end_epoch(&self) -> anyhow::Result<()> {
-        run("tc", &["qdisc", "change", "dev", &self.name, "root", "plug", "block"]).map(drop)
+        run(
+            "tc",
+            &[
+                "qdisc", "change", "dev", &self.name, "root", "plug", "block",
+            ],
+        )
+        .map(drop)
     }
 
     /// Lets go what waited when the last epoch ended, and nothing since.
     pub fn let_go(&self) -> anyhow::Result<()> {
-        run("tc", &["qdisc", "change", "dev", &self.name, "root", "plug", "release"]).map(drop)
+        run(
+            "tc",
+            &[
+                "qdisc", "change", "dev", &self.name, "root", "plug", "release",
+            ],
+        )
+        .map(drop)
     }
 
     pub fn remove(&self) -> anyhow::Result<()> {
@@ -98,7 +127,9 @@ impl Queue {
 pub fn undo() -> anyhow::Result<()> {
     for entry in std::fs::read_dir("/sys/class/net")? {
         let name = entry?.file_name().to_string_lossy().into_owned();
-        let tap = name.strip_prefix("hl").and_then(|tap| tap.parse::<u32>().ok());
+        let tap = name
+            .strip_prefix("hl")
+            .and_then(|tap| tap.parse::<u32>().ok());
         if tap.is_some() {
             run("ip", &["link", "del", &name])?;
         }

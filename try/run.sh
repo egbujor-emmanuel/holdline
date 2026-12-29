@@ -1,0 +1,52 @@
+#!/bin/bash
+# The trials, on one Linux machine: a virtax cluster of five virtual machines, Holdline on it, and every fault for real.
+#
+#   sudo try/run.sh up             make the cluster, build Holdline and install it (once; about 20 minutes)
+#   sudo try/run.sh all [TIMES]    every trial, each from a clean cluster, a line for each
+#   sudo try/run.sh TRIAL [WORD]   one of them, with all it says: moved, server_lost, cut_off, rough, other_traffic, speed, cost
+#   sudo try/run.sh status         who has which address, as worker-0 sees it
+#   sudo try/run.sh down           stop the cluster; its files stay in /var/lib/rig
+#
+# Needs x86-64 Ubuntu 24.04 or later with /dev/kvm (nested will do), 4 cores, 16 GB of memory and 60 GB of disk.
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd); root=$(dirname "$here"); logs=/var/lib/rig/logs
+[ "$(id -u)" = 0 ] || { echo "it makes bridges and virtual machines: run it with sudo"; exit 1; }
+export HOME=/root PATH=/root/.cargo/bin:$PATH
+usage() { sed -n '3,10p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+
+holdline() { # up|down
+  local common=(--api 10.77.0.10 --key /var/lib/rig/cluster/.virtax-state/api-key --ssh-config /var/lib/rig/ssh_config)
+  if [ "$1" = up ]; then common+=(--addresses 203.0.113.48/28 --card wan0); fi
+  bash "$root/install/install.sh" "$1" "${common[@]}"
+}
+build() { (cd "$root" && cargo build --release --locked); }
+trial() { # name [word]
+  bash "$here/cluster/clean.sh" && python3 -u "$here/$1.py" "${@:2}"
+}
+all() {
+  local failed=0 log result; mkdir -p "$logs"
+  for n in $(seq "${1:-1}"); do
+    for words in moved server_lost cut_off "rough planned" "rough removed" other_traffic; do
+      log="$logs/$n-${words// /-}.log"
+      # shellcheck disable=SC2086 # a trial and its word
+      trial $words > "$log" 2>&1 || failed=1
+      result=$(grep -E "PASSED|FAILED" "$log" | tail -1); echo "$n  ${result:-$words FAILED, it did not end}   ($log)"
+    done
+  done
+  bash "$here/cluster/clean.sh"; return $failed
+}
+case ${1:-} in
+  up)
+    [ -e /dev/kvm ] || { echo "this machine has no /dev/kvm"; exit 1; }
+    bash "$here/cluster/prepare.sh"
+    [ -f /var/lib/rig/base.qcow2 ] || bash "$here/cluster/base.sh"
+    bash "$here/cluster/tools.sh" & tools=$!
+    bash "$here/cluster/nodes.sh" up; bash "$here/cluster/cluster.sh"
+    wait $tools; build; holdline up;;
+  build) build; holdline up;;
+  all) all "${2:-1}";;
+  status) ssh -F /var/lib/rig/ssh_config 10.77.0.20 sudo holdline status;;
+  down) holdline down || true; bash "$here/cluster/nodes.sh" down;;
+  moved|server_lost|cut_off|rough|other_traffic|speed|cost) trial "$@";;
+  *) usage;;
+esac

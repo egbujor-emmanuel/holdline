@@ -37,10 +37,15 @@ pub struct Config {
 }
 
 fn private() -> Vec<Block> {
-    ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10"]
-        .iter()
-        .filter_map(|block| block.parse().ok())
-        .collect()
+    [
+        "10.0.0.0/8",
+        "172.16.0.0/12",
+        "192.168.0.0/16",
+        "100.64.0.0/10",
+    ]
+    .iter()
+    .filter_map(|block| block.parse().ok())
+    .collect()
 }
 
 const fn gone_after_ms() -> u64 {

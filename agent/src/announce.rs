@@ -47,13 +47,8 @@ impl Card {
                 .with_context(|| format!("{name} has no Ethernet address"))?;
         }
         // SAFETY: socket has no preconditions; what it returns is checked.
-        let socket = unsafe {
-            libc::socket(
-                libc::AF_PACKET,
-                libc::SOCK_RAW | libc::SOCK_CLOEXEC,
-                0,
-            )
-        };
+        let socket =
+            unsafe { libc::socket(libc::AF_PACKET, libc::SOCK_RAW | libc::SOCK_CLOEXEC, 0) };
         if socket < 0 {
             return Err(std::io::Error::last_os_error()).context("no socket for announcements");
         }
