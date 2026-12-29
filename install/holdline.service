@@ -13,8 +13,9 @@ StateDirectory=holdline
 StateDirectoryMode=0700
 RuntimeDirectory=holdline
 RuntimeDirectoryPreserve=yes
-# It loads packet programs, makes network devices and runs ip, tc and nft: nothing else of the server is its business.
-CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_RAW CAP_BPF CAP_PERFMON CAP_SYS_ADMIN CAP_SYS_RESOURCE
+# It loads packet programs, makes network devices and runs ip, tc and nft; and by which process has a kept machine's tap
+# open (CAP_SYS_PTRACE) it finds the machine's processors, to see when they rest. Nothing else of the server is its business.
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_RAW CAP_BPF CAP_PERFMON CAP_SYS_ADMIN CAP_SYS_RESOURCE CAP_SYS_PTRACE
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes

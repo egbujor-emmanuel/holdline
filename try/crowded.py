@@ -33,27 +33,19 @@ def main() -> int:
     start("waiting", KEPT, "python3", "-c", (HERE / "inside.py").read_text(), "waiting", FAR, node="worker-1")
     owners = vx("machine", "capture", lost, "--name", "the owners own")["id"]
     wait_until(lambda: any(p["id"] == owners and p["ready"] for p in points()), 30)
-    time.sleep(5)
-    begin = time.monotonic()
-    time.sleep(5)
-    before = outside.phase("before", begin, "own", wanted=MANY)["own"]
+    before = len(outside.of("own")) == MANY and outside.all_say_more("own", 60)
 
-    begin = time.monotonic()
     cut_power("worker-0")
     say("worker-0 loses power; the machine that waits for the address runs on worker-1")
     wait_until_dead("worker-0")
-    wait_until(lambda: outside.all_answer("own", 2.5), 60)
-    after_the_cut = outside.phase("from the cut until all answer again", begin, "own", wanted=MANY)["own"]
-    begin = time.monotonic()
-    time.sleep(8)
-    after = outside.phase("after it", begin, "own", wanted=MANY)["own"]
+    after = outside.all_say_more("own", 90)
 
     copy = machine_named("own")
     led = {port["id"]: port["to"] for port in vx("port", "list")["ports"]}
     labels = {key: value for key, value in copy["labels"].items() if key != "holdline-carried"}
     in_use = {device["disk"] for m in vx("machine", "list")["machines"] for device in m["shape"]["devices"] if "disk" in device}
     checks = {
-        "every connection goes on": before.well and after_the_cut.well and after.well,
+        "every connection goes on": before and after and len(outside.of("own")) == MANY,
         "it has every label and tag": labels == LABELS and set(copy["tags"]) == TAGS,
         "every public port leads to it": all(led[p]["machine"] == copy["id"] and led[p]["port"] == to for p, to in ports.items()),
         "the one that waits never had the address": OWN not in outside.sources.get("waiting", set()),

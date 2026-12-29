@@ -12,7 +12,9 @@ use anyhow::{Context, bail};
 use tokio::task::{JoinHandle, block_in_place};
 use virtax::{Client, MachineId, Point, PointId, PointState};
 
+use crate::host;
 use crate::programs::Waited;
+use crate::pulse::Pulse;
 use crate::queue::Queue;
 
 /// A point's labels: the private address of the machine it is of, the worker
@@ -29,7 +31,11 @@ const AGAIN: Duration = Duration::from_millis(200);
 const REST: Duration = Duration::from_secs(2);
 /// How long a point asked for before may take to be safe.
 const SETTLES: Duration = Duration::from_secs(5);
-/// How often it is looked whether something waits.
+/// A machine that does not come to rest gets this many times as long from one
+/// point to the next as the last one took, but never more than [`LONGEST`].
+const TIMES: u32 = 4;
+const LONGEST: Duration = Duration::from_secs(2);
+/// How often it is looked whether something waits, and the machine rests.
 const LOOK: Duration = Duration::from_millis(2);
 
 /// Which machine is kept, and where.
@@ -54,10 +60,10 @@ impl Drop for Keeper {
 }
 
 impl Keeper {
-    /// Begins to keep a machine whose output waits in `queue` already.
-    pub fn start(client: Client, kept: Kept, queue: Queue) -> Self {
+    /// Begins to keep the machine at `tap`, whose output waits in `queue` already.
+    pub fn start(client: Client, kept: Kept, tap: u32, queue: Queue) -> Self {
         let safe = Arc::default();
-        let task = tokio::spawn(keep(client, kept.clone(), queue, Arc::clone(&safe)));
+        let task = tokio::spawn(keep(client, kept.clone(), tap, queue, Arc::clone(&safe)));
         Self { kept, safe, task }
     }
 
@@ -67,7 +73,13 @@ impl Keeper {
     }
 }
 
-async fn keep(client: Client, kept: Kept, queue: Queue, last_safe: Arc<Mutex<Option<Instant>>>) {
+async fn keep(
+    client: Client,
+    kept: Kept,
+    tap: u32,
+    queue: Queue,
+    last_safe: Arc<Mutex<Option<Instant>>>,
+) {
     // A point from before covers less than what has been sent since, unheld:
     // no takeover may begin from one.
     until_done(&kept, "its older points are not removed", || {
@@ -81,9 +93,12 @@ async fn keep(client: Client, kept: Kept, queue: Queue, last_safe: Arc<Mutex<Opt
     let waited = until_done(&kept, "what waits is not seen", async || Waited::of(&queue)).await;
     let mut last: Option<PointId> = None;
     let mut covered = 0;
+    let mut due = Instant::now();
+    let pulse = pulse_of(&kept, tap);
     loop {
         if last.is_some() {
-            rest(&waited, covered).await;
+            something_waits(&waited, covered).await;
+            is_ready(pulse.as_ref(), due).await;
         }
         let round = Instant::now();
         covered = waited.last().unwrap_or(covered);
@@ -103,6 +118,7 @@ async fn keep(client: Client, kept: Kept, queue: Queue, last_safe: Arc<Mutex<Opt
         )
         .await;
         let safe = round.elapsed();
+        due = round + (safe * TIMES).min(LONGEST);
         *last_safe.lock().unwrap_or_else(PoisonError::into_inner) = Some(round);
         until_done(&kept, "what it sent is not let go", async || {
             block_in_place(|| queue.let_go())
@@ -126,11 +142,36 @@ async fn keep(client: Client, kept: Kept, queue: Queue, last_safe: Arc<Mutex<Opt
 
 /// Returns once something waits that no point covers yet, or after [`REST`].
 /// A time that cannot be read is taken for something that waits.
-async fn rest(waited: &Waited, covered: u64) {
+async fn something_waits(waited: &Waited, covered: u64) {
     let until = Instant::now() + REST;
     while Instant::now() < until && waited.last().is_ok_and(|last| last == covered) {
         tokio::time::sleep(LOOK).await;
     }
+}
+
+/// Returns once the machine rests, seen twice in a row, for then it has said
+/// all it has to say for now; or when the point is `due`, for one that works on.
+async fn is_ready(pulse: Option<&Pulse>, due: Instant) {
+    let mut rested = false;
+    while Instant::now() < due {
+        let rests = pulse.is_some_and(Pulse::is_at_rest);
+        if rests && rested {
+            return;
+        }
+        rested = rests;
+        tokio::time::sleep(LOOK).await;
+    }
+}
+
+fn pulse_of(kept: &Kept, tap: u32) -> Option<Pulse> {
+    let pulse = host::device(tap)
+        .context("its tap is gone")
+        .and_then(|tap| Pulse::of(&tap));
+    pulse
+        .inspect_err(|error| {
+            tracing::warn!(machine = %kept.machine, "whether it rests is not seen, so its points are further apart: {error:#}");
+        })
+        .ok()
 }
 
 async fn until_done<T, F>(kept: &Kept, otherwise: &str, mut attempt: impl FnMut() -> F) -> T

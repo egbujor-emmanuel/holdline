@@ -56,10 +56,13 @@ def points() -> list[dict]:
     return vx("point", "list")["points"]
 
 
+def ssh(node: str, command: str) -> list[str]:
+    return ["ssh", "-F", str(RIG / "ssh_config"), f"10.77.0.{LANS[node]}", command]
+
+
 def on(node: str, command: str) -> str:
     """Runs a command on one of the cluster's nodes."""
-    ssh = ["ssh", "-F", str(RIG / "ssh_config"), f"10.77.0.{LANS[node]}", command]
-    return subprocess.run(ssh, capture_output=True, text=True).stdout
+    return subprocess.run(ssh(node, command), capture_output=True, text=True).stdout
 
 
 def log_of(node: str, seconds: int) -> str:
@@ -136,11 +139,10 @@ class Went:
     going: int
     all: int
     silence: float
-    wanted: int = TICKS + LOADS
 
     @property
     def well(self) -> bool:
-        return self.going == self.all == self.wanted
+        return self.going == self.all == TICKS + LOADS
 
 
 class Outside:
@@ -196,17 +198,31 @@ class Outside:
     def of(self, machine: str) -> list[Flow]:
         return [flow for flow in self.flows if flow.machine == machine]
 
+    def all_say_more(self, machine: str, within: float) -> bool:
+        """Waits until every connection has carried two more numbers there and, as it should, back, and says how it went."""
+        begin, flows = time.monotonic(), self.of(machine)
+        before = [len(flow.at) for flow in flows]
+        left = lambda: sum(len(flow.at) < was + 3 for flow, was in zip(flows, before))  # noqa: E731
+        done = wait_until(lambda: not left(), within)
+        end = time.monotonic()
+        broken = [flow for flow in flows if flow.end or flow.wrong]
+        say(
+            f"{len(flows) - left()} of {len(flows)} connections said more within {end - begin:.1f} s, {len(broken)} are broken,"
+            f" longest silence {max((flow.silence(begin, end) for flow in flows), default=0):.2f} s"
+        )
+        return done and not broken
+
     def all_answer(self, machine: str, within: float = 1.0) -> bool:
         now = time.monotonic()
         return all(flow.goes_on(now, within) for flow in self.of(machine))
 
-    def phase(self, what: str, begin: float, *names: str, wanted: int = TICKS + LOADS) -> dict[str, Went]:
+    def phase(self, what: str, begin: float, *names: str) -> dict[str, Went]:
         """Says how each machine's connections did from `begin` until now."""
         end, went = time.monotonic(), {}
         for name in names:
             flows = self.of(name)
             going = sum(flow.goes_on(end) for flow in flows)
-            went[name] = Went(going, len(flows), max(flow.silence(begin, end) for flow in flows), wanted)
+            went[name] = Went(going, len(flows), max(flow.silence(begin, end) for flow in flows))
             say(
                 f"{what:44} {name:7} {going} of {len(flows)} connections go on, longest silence"
                 f" {went[name].silence:5.2f} s, seen from {', '.join(sorted({flow.source for flow in flows}))}"

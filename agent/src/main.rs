@@ -12,6 +12,7 @@ mod keep;
 mod links;
 mod node;
 mod programs;
+mod pulse;
 mod queue;
 mod raw;
 mod run;

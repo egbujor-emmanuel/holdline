@@ -129,7 +129,7 @@ impl<'c> Node<'c> {
     /// went with nobody: it is removed.
     fn take_up(&mut self) -> anyhow::Result<()> {
         for tap in queue::taps()? {
-            if !host::has_device(tap) {
+            if !host::device(tap).is_some() {
                 let queue = Queue::of(tap)?;
                 self.programs.stop_holding(tap, &queue)?;
                 queue.remove()?;
@@ -433,7 +433,7 @@ impl<'c> Node<'c> {
             on,
         };
         if held.keeper.is_none() {
-            held.keeper = Some(Keeper::start(client, kept, held.queue.clone()));
+            held.keeper = Some(Keeper::start(client, kept, tap, held.queue.clone()));
             held.stirring = Stirring::Asleep;
         }
         Ok(())

@@ -8,13 +8,21 @@ that the copy's output is to wait in. Nothing here helps: this opens connections
 """
 
 import socket
+import subprocess
 import sys
 import time
 from typing import Callable
 
-from common import KEPT, Outside, cut_power, kill_agent, log_of, machines, on, points, say, start_talking, verdict, vx, wait_until
+from common import KEPT, Outside, cut_power, kill_agent, log_of, machines, on, points, say, ssh, start_talking, verdict, vx, wait_until
 
-
+# The whole rescue takes about a second. So from its first word on the agent is stopped, and runs on for a moment at a time,
+# until what is to be seen from outside is there. Then it is killed where it stands.
+IN_STEPS = """sudo bash -c 'timeout 90 grep -qm1 "its server is lost" < <(journalctl -u holdline -f -n 0 -o cat) || exit
+agent=$(pidof holdline); kill -STOP $agent; echo stopped
+while read -r order; do
+  if [ $order = kill ]; then kill -KILL $agent; echo killed; exit; fi
+  kill -CONT $agent; sleep 0.001; kill -STOP $agent; echo stopped
+done; kill -CONT $agent'"""
 # Watched on the node itself: the queue is made within a few milliseconds.
 KILL_AT_THE_QUEUE = """sudo sh -c 'agent=$(pidof holdline)
 until set -- /sys/class/net/hl*; [ -e "$1" ]; do :; done; kill -9 $agent; pkill -9 -x tc; pkill -9 -x ip; echo killed'"""
@@ -27,6 +35,26 @@ def greeted(port: dict) -> str:
             return s.recv(64).decode()
     except OSError as error:
         return repr(error)
+
+
+class Rescuer:
+    """The agent on worker-0, which is to be killed in the middle of a rescue."""
+
+    def __init__(self) -> None:
+        self.steps = subprocess.Popen(ssh("worker-0", IN_STEPS), stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+
+    def _ordered(self, order: str) -> str:
+        print(order, file=self.steps.stdin, flush=True)
+        return self.steps.stdout.readline().strip()
+
+    def is_killed(self, at: Callable[[], bool]) -> bool:
+        began = self.steps.stdout.readline().strip() == "stopped"
+        for _ in range(2000 if began else 0):
+            if at():
+                return self._ordered("kill") == "killed"
+            self._ordered("step")
+        self.steps.stdin.close()
+        return False
 
 
 def moment(machine: str) -> Callable[[], bool]:
@@ -66,13 +94,13 @@ def main() -> int:
     then("the agent there is killed", begin, 7)
 
     begin = time.monotonic()
+    rescuer = None if "queued" in sys.argv else Rescuer()
     cut_power("worker-1")
     say("worker-1 loses power")
-    if "queued" in sys.argv:
+    if rescuer is None:
         in_time = "killed" in on("worker-0", KILL_AT_THE_QUEUE)
     else:
-        in_time = wait_until(moment(machine), 60, 0.01)
-        kill_agent("worker-0")
+        in_time = rescuer.is_killed(moment(machine))
     # Killed too late it proves nothing: then the whole of it was done already.
     in_time = in_time and "carried on" not in log_of("worker-0", 60)
     say(f"the agent that carries it on is killed, {'in time' if in_time else 'TOO LATE'}; machines now:")

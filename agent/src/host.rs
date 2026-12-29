@@ -25,11 +25,17 @@ fn ip(words: &[&str]) -> anyhow::Result<String> {
     run("ip", words)
 }
 
-/// Whether a device of this host has the number `index`.
-pub fn has_device(index: u32) -> bool {
+/// The name of the device of this host with the number `index`, if there is one.
+pub fn device(index: u32) -> Option<String> {
     let mut name = [0; libc::IF_NAMESIZE];
     // SAFETY: the buffer is as long as the call may write.
-    !unsafe { libc::if_indextoname(index, name.as_mut_ptr()) }.is_null()
+    let found = unsafe { libc::if_indextoname(index, name.as_mut_ptr()) };
+    if found.is_null() {
+        return None;
+    }
+    // SAFETY: the call has put a name there, with a zero at its end.
+    let name = unsafe { std::ffi::CStr::from_ptr(name.as_ptr()) };
+    Some(name.to_string_lossy().into_owned())
 }
 
 /// The device, the route through it and the rule that sends the marked there.
@@ -174,8 +180,8 @@ mod tests {
 
     #[test]
     fn the_first_device_is_there_and_one_without_a_number_is_not() {
-        assert!(has_device(1));
-        assert!(!has_device(0));
+        assert_eq!(device(1).as_deref(), Some("lo"));
+        assert_eq!(device(0), None);
     }
 
     #[test]
