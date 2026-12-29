@@ -210,6 +210,12 @@ class Went:
         return self.going == self.all == TICKS + LOADS
 
 
+def packets_of(flow: Flow) -> str:
+    time.sleep(1.5)
+    read = f"tcpdump -r /tmp/far.pcap -nn -tttt tcp port {flow.port} 2>/dev/null | tail -170 | cut -c12-330"
+    return subprocess.run(read, shell=True, capture_output=True, text=True).stdout
+
+
 def tcp_of(flow: Flow) -> str:
     """The far side's kernel on a connection: what it has sent and not heard of, and when it means to send it again."""
     return subprocess.run(["ss", "-tinom", "dst", flow.source, "dport", "=", f":{flow.port}"], capture_output=True, text=True).stdout
@@ -234,6 +240,7 @@ class Outside:
     """The far side. It holds its end of each connection open and never opens one itself."""
 
     def __init__(self) -> None:
+        subprocess.Popen(["tcpdump", "-ni", "wan", "-s", "120", "-U", "-w", "/tmp/far.pcap", "tcp port 9000"], stderr=subprocess.DEVNULL)
         resource.setrlimit(resource.RLIMIT_NOFILE, (4096, 4096))
         self.flows: list[Flow] = []
         self.sources: dict[str, set[str]] = {}  # of the new connection each machine makes every second
@@ -319,6 +326,7 @@ class Outside:
             for flow in flows:
                 if not flow.goes_on(end) and not flow.end:
                     say(f"this one, a {flow.kind}, has been still for {end - max(flow.at, default=begin):.1f} s; what TCP here says of it:\n{tcp_of(flow)}")
+                    say("its packets:\n" + packets_of(flow))
         return went
 
 
