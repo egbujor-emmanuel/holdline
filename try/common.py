@@ -192,6 +192,28 @@ class Outside:
         return went
 
 
+class Told:
+    """What routers say about packets to a machine's own address, by ICMP."""
+
+    UNREACHABLE, REDIRECT = (3, 1), (5, 1)
+
+    def __init__(self) -> None:
+        self.heard: list[tuple[float, tuple[int, int]]] = []
+        self.socket = socket.socket(socket.AF_INET, socket.SOCK_RAW, socket.IPPROTO_ICMP)
+        threading.Thread(target=self._listen, daemon=True).start()
+
+    def _listen(self) -> None:
+        while True:
+            packet = self.socket.recv(2048)
+            said = packet[(packet[0] & 15) * 4 :]
+            if said[24:28] == socket.inet_aton(OWN):
+                self.heard.append((time.monotonic(), (said[0], said[1])))
+
+    def since(self, begin: float, what: tuple[int, int]) -> list[float]:
+        """When it was said, in seconds after `begin`."""
+        return [at - begin for at, said in list(self.heard) if said == what and at >= begin]
+
+
 def the_disk() -> str:
     return next(d["id"] for d in vx("disk", "list")["disks"] if d["name"] == "python")
 

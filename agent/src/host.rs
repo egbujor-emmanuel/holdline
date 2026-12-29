@@ -11,9 +11,11 @@ use crate::command::{given, run};
 use crate::view::Block;
 
 pub const DEVICE: &str = "holdline0";
-/// The routing table, the rule's place and the mark: all this project's own.
+/// The routing table and the mark are this project's own. The rule stands right
+/// behind the kernel's own for local addresses: a host with two cards often has
+/// rules by source, and one of those would take a marked packet first.
 const TABLE: &str = "28535";
-const PLACE: &str = "1535";
+const PLACE: &str = "1";
 /// [`holdline_maps::MARK`], as the tools write it.
 const MARK: &str = "0x686c";
 
@@ -47,10 +49,30 @@ pub fn no_way_in() -> anyhow::Result<()> {
 }
 
 fn rule() -> anyhow::Result<()> {
-    if !ip(&["rule", "show"])?.contains(MARK) {
-        ip(&[
-            "rule", "add", "fwmark", MARK, "lookup", TABLE, "priority", PLACE,
-        ])?;
+    if in_place(&ip(&["rule", "show"])?) {
+        return Ok(());
+    }
+    no_rule()?;
+    ip(&[
+        "rule", "add", "fwmark", MARK, "lookup", TABLE, "priority", PLACE,
+    ])?;
+    Ok(())
+}
+
+/// Whether the rule is among `rules`, as `ip rule show` writes them, and there
+/// is none of an earlier version at another place.
+fn in_place(rules: &str) -> bool {
+    let mut places = rules
+        .lines()
+        .filter(|rule| rule.contains(MARK))
+        .filter_map(|rule| rule.split_once(':'))
+        .map(|(place, _)| place);
+    places.next() == Some(PLACE) && places.next().is_none()
+}
+
+fn no_rule() -> anyhow::Result<()> {
+    while ip(&["rule", "show"])?.contains(MARK) {
+        ip(&["rule", "del", "fwmark", MARK, "lookup", TABLE])?;
     }
     Ok(())
 }
@@ -98,9 +120,7 @@ fn nft(rules: &str) -> anyhow::Result<()> {
 /// again.
 pub fn undo() -> anyhow::Result<()> {
     nft("table ip holdline {}\ndelete table ip holdline\n")?;
-    while ip(&["rule", "show"])?.contains(MARK) {
-        ip(&["rule", "del", "fwmark", MARK, "lookup", TABLE])?;
-    }
+    no_rule()?;
     if ip(&["link", "show", DEVICE]).is_ok() {
         ip(&["link", "del", DEVICE])?;
     }
@@ -130,6 +150,17 @@ mod tests {
     #[test]
     fn the_tools_and_the_programs_mean_the_same_mark() {
         assert_eq!(MARK, format!("{:#x}", holdline_maps::MARK));
+    }
+
+    #[test]
+    fn the_rule_is_in_place_only_ahead_of_the_hosts_own_and_alone() {
+        let (local, by_source) = ("0:\tfrom all lookup local\n", "77:\tfrom 203.0.113.0/24 lookup 77\n");
+        let first = "1:\tfrom all fwmark 0x686c lookup 28535\n";
+        let late = "1535:\tfrom all fwmark 0x686c lookup 28535\n";
+        assert!(in_place(&format!("{local}{first}{by_source}")));
+        assert!(!in_place(&format!("{local}{by_source}{late}")));
+        assert!(!in_place(&format!("{local}{first}{by_source}{late}")));
+        assert!(!in_place(local));
     }
 
     #[test]
