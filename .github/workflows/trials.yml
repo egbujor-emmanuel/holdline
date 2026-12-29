@@ -1,5 +1,7 @@
 # The whole of it on GitHub's own machines: five virtual servers, virtax by its own installer, Holdline on top, and every fault.
 # In a fork: Actions, then "trials", then "Run workflow". Each trial, and each time it is done, has a machine of its own.
+# GitHub hands out Intel and AMD computers as it likes. On its AMD ones a machine three levels deep now and then freezes as it is
+# moved, with plain virtax as well, so a trial that lands on one ends at its first step. "Re-run failed jobs" gives it another.
 name: trials
 on:
   workflow_dispatch:
@@ -38,6 +40,11 @@ jobs:
       matrix:
         it: ${{ fromJSON(needs.plan.outputs.trials) }}
     steps:
+      - name: An Intel processor
+        run: |
+          grep -m1 "model name" /proc/cpuinfo; grep -q GenuineIntel /proc/cpuinfo && exit 0
+          echo "::error::GitHub gave this trial an AMD computer. There a machine of plain virtax, without Holdline, now and then freezes as it is moved. Nothing was tried: once this run has ended, choose 'Re-run failed jobs' until it gets an Intel one."
+          exit 1
       - uses: actions/checkout@v7
       - name: Room for five servers
         run: |
