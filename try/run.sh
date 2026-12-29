@@ -40,6 +40,10 @@ all() {
 case ${1:-} in
   up)
     [ -e /dev/kvm ] || { echo "this machine has no /dev/kvm"; exit 1; }
+    if [ -d /sys/module/kvm_amd ]; then
+      uname -r; grep -H . /sys/module/kvm_amd/parameters/* || true
+      modprobe -r kvm_amd && modprobe kvm_amd nested=1 vnmi=0 vgif=0 vls=0 avic=0; grep -H . /sys/module/kvm_amd/parameters/* || true; ls -l /dev/kvm
+    fi
     bash "$here/cluster/prepare.sh"
     [ -f /var/lib/rig/base.qcow2 ] || bash "$here/cluster/base.sh"
     bash "$here/cluster/tools.sh" & tools=$!
