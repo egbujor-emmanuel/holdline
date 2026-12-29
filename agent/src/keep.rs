@@ -97,10 +97,14 @@ async fn keep(client: Client, kept: Kept, queue: Queue) {
         if last.is_none() {
             tracing::info!(machine = %kept.machine, address = %kept.private, "is kept: a point of it is safe");
         }
-        if let Some(before) = last.replace(point)
-            && let Err(error) = client.point(before).remove().await
-        {
-            tracing::debug!("a point stays until the machine leaves: {error}");
+        if let Some(before) = last.replace(point) {
+            // Beside the next round: what waits need not wait for this.
+            let client = client.clone();
+            tokio::spawn(async move {
+                if let Err(error) = client.point(before).remove().await {
+                    tracing::debug!("a point stays until the machine leaves: {error}");
+                }
+            });
         }
     }
 }

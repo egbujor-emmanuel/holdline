@@ -44,7 +44,7 @@ const ANNOUNCEMENTS: u8 = 3;
 pub async fn run(config: &Config) -> anyhow::Result<()> {
     let key = config.shared_key()?;
     let api_key = config.api_key()?;
-    let mut node = Node::start(config, connected(&config.api, &api_key).await)?;
+    let mut node = beside_virtax(config, &connected(&config.api, &api_key).await).await;
     let socket = Arc::new(
         UdpSocket::bind((config.at, PORT))
             .await
@@ -99,6 +99,25 @@ pub async fn run(config: &Config) -> anyhow::Result<()> {
                 });
             }
         }
+    }
+}
+
+/// Starts this node's part once virtax is there: at a boot it is not yet.
+async fn beside_virtax<'c>(
+    config: &'c Config,
+    client: &watch::Receiver<Option<Client>>,
+) -> Node<'c> {
+    let mut said = String::new();
+    loop {
+        let why = match Node::start(config, client.clone()) {
+            Ok(node) => return node,
+            Err(error) => format!("{error:#}"),
+        };
+        if why != said {
+            tracing::warn!("waiting for virtax on this node: {why}");
+            said = why;
+        }
+        tokio::time::sleep(ASK).await;
     }
 }
 
