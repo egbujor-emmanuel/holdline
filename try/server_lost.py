@@ -7,12 +7,12 @@
 import sys
 import time
 
-from common import KEPT, Outside, cut_power, log_of, packets, say, start_talking, verdict, wait_until, wait_until_dead
+from common import KEPT, Outside, cut_power, log_of, packets, say, start_talking, verdict, wait_until_dead
 
 
 def main() -> int:
     outside = Outside()
-    start_talking(outside, {"own": KEPT, "shared": {}})
+    machine = start_talking(outside, {"own": KEPT, "shared": {}})["own"]
     time.sleep(3)
     begin = time.monotonic()
     time.sleep(4)
@@ -22,7 +22,7 @@ def main() -> int:
     cut_power("worker-0")
     say("worker-0 loses power, with both machines on it")
     wait_until_dead("worker-0")
-    wait_until(lambda: outside.all_answer("own"), 45)
+    outside.back("own", machine, 45)
     lost = outside.phase("from the cut until all answer again", begin, "own", "shared")
     waited = [packets(node)["kept for a machine that is away"] for node in ("ingress-0", "ingress-1")]
     say(f"the ingress nodes kept {' and '.join(map(str, waited))} packets for own while it was away")

@@ -303,6 +303,13 @@ class Outside:
         now = time.monotonic()
         return all(flow.goes_on(now, within) for flow in self.of(machine))
 
+    def back(self, name: str, lost: str, within: float) -> bool:
+        """Waits until a copy of the lost machine runs, and every connection has said more since. An answer from just before
+        the loss does not count, however soon the cluster sees that a server is gone."""
+        copied = lambda: any(m["name"] == name and m["id"] != lost and m["phase"] == "running" for m in machines())  # noqa: E731
+        copies, since = wait_until(copied, within), time.monotonic()
+        return copies and wait_until(lambda: all(flow.at and flow.at[-1] > since for flow in self.of(name)), within)
+
     def phase(self, what: str, begin: float, *names: str) -> dict[str, Went]:
         """Says how each machine's connections did from `begin` until now."""
         end, went = time.monotonic(), {}

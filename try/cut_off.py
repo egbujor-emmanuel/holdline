@@ -54,7 +54,7 @@ def was_quiet(cut: float, mended: float) -> bool:
 
 def main() -> int:
     outside = Outside()
-    start_talking(outside, {"own": KEPT})
+    machine = start_talking(outside, {"own": KEPT})["own"]
     time.sleep(3)
     begin = time.monotonic()
     time.sleep(4)
@@ -67,7 +67,7 @@ def main() -> int:
     cable("worker-0", there=False)
     say("worker-0 is cut off, and runs on with the machine on it")
     wait_until_dead("worker-0")
-    wait_until(lambda: outside.all_answer("own"), 45)
+    outside.back("own", machine, 45)
     lost = outside.phase("from the cut until all answer again", begin, "own")["own"]
 
     begin, mended = time.monotonic(), time.time() + ahead

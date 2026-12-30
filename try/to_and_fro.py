@@ -7,7 +7,7 @@ end over that, and the copy in the end must come from a point of its last stay.
 import sys
 import time
 
-from common import KEPT, Outside, cut_power, log_of, points, say, start_talking, verdict, vx, wait_until, wait_until_dead
+from common import KEPT, Outside, cut_power, log_of, points, say, start_talking, verdict, vx, wait_until_dead
 
 MOVES = 12
 
@@ -32,7 +32,7 @@ def main() -> int:
     cut_power(on)
     say(f"{on} loses power, with the machine on it")
     wait_until_dead(on)
-    wait_until(lambda: outside.all_answer("own"), 45)
+    outside.back("own", machine, 45)
     lost = outside.phase("from the cut until all answer again", begin, "own")["own"]
     begin = time.monotonic()
     time.sleep(6)
