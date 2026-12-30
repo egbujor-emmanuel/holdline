@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 import resource
+import shlex
 import socket
 import socketserver
 import struct
@@ -112,6 +113,14 @@ def on(node: str, command: str) -> str:
 
 def log_of(node: str, seconds: int, unit: str = "holdline") -> str:
     return on(node, f"sudo journalctl -u {unit} -o cat --no-pager --since -{seconds}s | tail -200")
+
+
+def watch_console(machine: str, to: str) -> subprocess.Popen:
+    """Writes down all that the machine's own kernel says, each line with its time, through moves and restarts."""
+    follow = f"while true; do vx machine console {machine} < /dev/null 2>&1; echo; echo '(attached again)'; sleep 1; done"
+    stamp = "import sys, time\nfor l in sys.stdin.buffer:\n    print(time.strftime('%H:%M:%S', time.gmtime()), l.decode(errors='replace').rstrip(), flush=True)"
+    command = f"({follow}) | python3 -u -c {shlex.quote(stamp)} > {to}"
+    return subprocess.Popen(["sh", "-c", command], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=_env, start_new_session=True)
 
 
 def words_of(machine: str) -> str:
