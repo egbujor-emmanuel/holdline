@@ -16,10 +16,7 @@ const AWAY: &str = "hlaway";
 /// How many packets the tap of a held machine takes at once. What waited is let
 /// go together, so the answers come together too: a thousand connections fill
 /// the thousand that virtax gives a tap, and TCP waits longer after each loss.
-/// Each may be a packet of 64 KiB that is counted for no machine, so a machine
-/// that takes none of what comes ties up a quarter of a gigabyte for each of its
-/// queues: much longer than this it must not be.
-const DEEP: u32 = 4_096;
+const DEEP: u32 = 16_384;
 /// Before the length the tap had, in the other name of a queue's second end.
 const WAS: &str = "holdline: its tap took ";
 /// The other name of a queue whose machine has no point from before it was held.
@@ -298,7 +295,7 @@ mod tests {
         again.deepen(tap).expect("made longer");
         run("ip", &["link", "del", TAP]).expect("the tap goes first");
         let gone = again.remove();
-        assert_eq!(depths, ["4096", "4096", "700"]);
+        assert_eq!(depths, ["16384", "16384", "700"]);
         gone.expect("a queue whose tap is gone goes as well");
     }
 

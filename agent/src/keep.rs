@@ -195,11 +195,8 @@ async fn keep(client: Client, kept: Kept, tap: u32, queue: Queue, progress: Arc<
     }
 }
 
-/// Removes points that nothing needs any more.
-///
-/// One that is still being taken is left to settle first: virtax takes no other
-/// point of the machine for 30 seconds when one is removed under its hands. It
-/// may also be one that is never taken, and that goes after [`SETTLES`].
+/// Removes points that a newer one has taken the place of, each once it has
+/// settled: see [`forget_points`].
 async fn remove(client: Client, points: Vec<PointId>) {
     for id in points {
         let point = client.point(id);
@@ -213,7 +210,7 @@ async fn remove(client: Client, points: Vec<PointId>) {
             tokio::time::sleep(AGAIN).await;
         }
         if let Err(error) = point.remove().await {
-            tracing::debug!("a point stays: {error}");
+            tracing::debug!("a point stays until the machine leaves: {error}");
         }
     }
 }
@@ -352,13 +349,36 @@ pub fn is_ours(labels: &BTreeMap<String, String>) -> bool {
     [ON, PAST].iter().any(|label| labels.contains_key(*label))
 }
 
-/// Removes the points that the agents took of a machine that is kept no more, but
-/// for one that a takeover has begun from. Which they are is looked up once: any
-/// that come later are of an agent that has begun to keep it again.
-pub async fn forget_points(client: Client, kept: &Kept) -> anyhow::Result<()> {
-    let points = points_of(&client, kept).await?;
-    remove(client, points.into_iter().map(|point| point.id).collect()).await;
-    Ok(())
+/// Removes the points that the agent on this worker took of a machine or has
+/// retired, but for one that a takeover has begun from.
+///
+/// One that is still being taken is left to settle first: virtax takes no other
+/// point of the machine for 30 seconds when one is removed under its hands. It
+/// may also be one that is never taken, and that goes after [`SETTLES`].
+pub async fn forget_points(client: &Client, kept: &Kept) -> anyhow::Result<()> {
+    let begun = Instant::now();
+    loop {
+        let (open, settled): (Vec<Point>, Vec<Point>) = points_of(client, kept)
+            .await?
+            .into_iter()
+            .filter(|point| {
+                [ON, PAST]
+                    .iter()
+                    .any(|label| point.labels.get(*label) == Some(&kept.on))
+            })
+            .partition(|point| point.state == PointState::Keeping);
+        let waits = !open.is_empty() && begun.elapsed() < SETTLES;
+        let gone = settled
+            .into_iter()
+            .chain(open.into_iter().filter(|_| !waits));
+        for point in gone {
+            client.point(point.id).remove().await?;
+        }
+        if !waits {
+            return Ok(());
+        }
+        tokio::time::sleep(AGAIN).await;
+    }
 }
 
 /// The points that the agents took of a machine and no takeover has begun from.

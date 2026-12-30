@@ -34,10 +34,6 @@ pub struct Owned {
     /// Not zero for a kept machine on a worker: what it sends leaves only from
     /// a tap that has a queue, be there an agent to see to that or not.
     pub kept: u32,
-    /// The tap it was seen at on this worker, zero while it is not here. At any
-    /// other tap here its private address is a new machine's by now, which is
-    /// not to send under this one's before an agent has seen it.
-    pub tap: u32,
 }
 
 /// An address this ingress node knows of, by the address.
