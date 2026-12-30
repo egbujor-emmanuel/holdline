@@ -16,11 +16,14 @@ Holdline gives a [virtax](https://github.com/boxd-sh/virtax) machine an outside 
 
 | Start here | What it is |
 |---|---|
+| **[Watch the film](https://github.com/egbujor-emmanuel/holdline/releases/tag/film)** | 2 minutes 44 seconds: the problem, how it is solved, how you use it, and the power cut for real |
 | **[Watch it on GitHub's own machines](https://github.com/egbujor-emmanuel/holdline/actions/runs/52632958402)** | Every trial below, three times over, each from an empty computer: five servers, virtax by its own installer, and the power cut for real |
 | **[Five-minute tour](JUDGES.md)** | What to run and what it shows, minute by minute |
 | **[Check it yourself](#check-it-yourself)** | One command makes the servers, one cuts the power |
 | **[How it works](docs/how-it-works.md)** | The path of a packet, and the rules that keep two copies from ever speaking at once |
 | **[Every result, unedited](results)** | 48 logs, with what the agents wrote meanwhile |
+
+[![Demo film, 2 minutes 44 seconds](docs/images/film.png)](https://github.com/egbujor-emmanuel/holdline/releases/download/film/holdline.mp4)
 
 ## Check it yourself
 
