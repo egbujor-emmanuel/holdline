@@ -77,6 +77,9 @@ pub struct Given {
     /// connections open that this cluster's workers never saw opened.
     #[serde(default)]
     pub carried: bool,
+    /// Since when it has had its address, once that is noted on it.
+    #[serde(default)]
+    pub since: Option<SystemTime>,
 }
 
 /// What a worker does with what comes out of a kept machine's tap on it.
@@ -158,10 +161,11 @@ pub struct Asking {
 /// they have it, the one of which that was noted last.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 enum Claim {
-    /// It has it, as was noted then.
+    /// It has it, as was noted then. Where its owner has just written its labels
+    /// anew this node remembers the note, or one that somebody has saved from an
+    /// earlier time would win.
     Has(Reverse<SystemTime>),
-    /// It had it a moment ago, as far as this node knows: its owner has just
-    /// written its labels anew, and the agents' own is not there again yet.
+    /// It had it a moment ago, as far as this node knows, and that is not noted yet.
     Had,
     /// It is the copy of one that had it.
     Carried,
@@ -171,16 +175,25 @@ enum Claim {
 
 impl Asking {
     fn claim(&self, before: &BTreeMap<Ipv4Addr, Given>) -> Claim {
-        let had = || {
-            let address = self.address.parse().ok()?;
-            Some(before.get(&address)?.machine == self.id)
-        };
-        match self.has {
-            Some(has) => Claim::Has(Reverse(has.since)),
-            None if had() == Some(true) => Claim::Had,
+        match self.since(before) {
+            Some(since) => Claim::Has(Reverse(since)),
+            None if self.had(before).is_some() => Claim::Had,
             None if self.carried.is_some() => Claim::Carried,
             None => Claim::Asks,
         }
+    }
+
+    /// Its address as it had it before, if it did.
+    fn had<'g>(&self, before: &'g BTreeMap<Ipv4Addr, Given>) -> Option<&'g Given> {
+        let given = before.get(&self.address.parse().ok()?)?;
+        (given.machine == self.id).then_some(given)
+    }
+
+    /// The newest note that it has its address: the one on it, or the one that
+    /// this node remembers.
+    fn since(&self, before: &BTreeMap<Ipv4Addr, Given>) -> Option<SystemTime> {
+        let remembered = self.had(before).and_then(|given| given.since);
+        self.has.map(|has| has.since).max(remembered)
     }
 }
 
@@ -258,6 +271,7 @@ pub fn given(
             ));
             continue;
         }
+        let since = machine.since(before);
         // Its address stays: it may have run under it for long.
         let keep = machine.keep && machine.unfit.is_none();
         if let (true, Some(why)) = (machine.keep, machine.unfit) {
@@ -275,6 +289,7 @@ pub fn given(
                 on: machine.on,
                 to: machine.to,
                 carried: machine.carried.is_some(),
+                since,
             },
         );
     }
@@ -287,6 +302,7 @@ pub fn given(
                 on: None,
                 to: None,
                 carried: false,
+                since: None,
             });
         }
     }
@@ -374,6 +390,7 @@ mod tests {
             on: Some(on.to_owned()),
             to: None,
             carried: false,
+            since: None,
         }
     }
 
@@ -488,6 +505,38 @@ mod tests {
             ..holder_now
         };
         assert_eq!(holder(both(&copy), &Reserved::new()), ["mch_b"]);
+    }
+
+    #[test]
+    fn a_saved_note_wins_nothing_while_the_owner_of_the_one_that_has_it_writes_its_labels_anew() {
+        let address = Ipv4Addr::new(203, 0, 113, 48);
+        let pool = ["203.0.113.48/28".parse().expect("a block")];
+        let noted = |since| Some(Has { since: time(since) });
+        let mut holder = asks("mch_holds", 9, "203.0.113.48", Some("10.96.0.2"));
+        holder.has = noted(20);
+        let (before, _) = given(
+            vec![holder.clone()],
+            &BTreeMap::new(),
+            &Reserved::new(),
+            &pool,
+        );
+        assert_eq!(before[&address].since, Some(time(20)));
+
+        holder.has = None;
+        let mut saved = asks("mch_had_it_once", 1, "203.0.113.48", Some("10.96.0.3"));
+        saved.has = noted(10);
+        for all in [
+            [holder.clone(), saved.clone()],
+            [saved.clone(), holder.clone()],
+        ] {
+            let (now, _) = given(all.to_vec(), &before, &Reserved::new(), &pool);
+            assert_eq!(now[&address].machine, "mch_holds");
+            assert_eq!(
+                now[&address].since,
+                Some(time(20)),
+                "it is still remembered"
+            );
+        }
     }
 
     #[test]

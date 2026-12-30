@@ -1,6 +1,6 @@
 //! The packet programs: loaded beside virtax's, over the maps virtax pins.
 
-use std::collections::{BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::io::ErrorKind;
 use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
@@ -207,6 +207,17 @@ impl Programs {
             Err(error) => return Err(error.into()),
         };
         Ok((net.kind == theirs::place::HERE).then_some(net.place))
+    }
+
+    /// The taps at which an agent before this one has seen the machines, by
+    /// their private addresses.
+    pub fn seen_before(&mut self) -> anyhow::Result<BTreeMap<Ipv4Addr, u32>> {
+        let machines = self.hash::<[u8; 4], Owned>(name::MACHINES)?;
+        let seen = machines.iter().filter_map(Result::ok);
+        Ok(seen
+            .filter(|(_, owned)| owned.tap != 0)
+            .map(|(private, owned)| (private.into(), owned.tap))
+            .collect())
     }
 
     /// The private address of the machine whose tap this is.

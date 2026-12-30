@@ -72,6 +72,11 @@ pub fn is_at_a_bare_tap(machine: Address) -> bool {
         .is_some_and(|net| net.kind == place::HERE && unsafe { JOINED.get(&net.place) }.is_none())
 }
 
+/// Whether `machine` is here at another tap than this one.
+pub fn is_at_another_tap(machine: Address, tap: u32) -> bool {
+    net(machine).is_some_and(|net| net.kind == place::HERE && net.place != tap)
+}
+
 /// The device joined to the one this packet is at: a kept machine's queue by
 /// its tap, and its tap by the queue's other end.
 pub fn other_end(ctx: &TcContext) -> Option<u32> {

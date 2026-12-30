@@ -134,16 +134,21 @@ impl Lives {
 
     /// Notes that this agent listens now. If it could not for a while, on a
     /// server with too much to do, that is no silence of the others': it is
-    /// taken off theirs, once until each is heard again.
+    /// taken off theirs, once until each is heard again. One that was gone before
+    /// stays gone.
     pub fn listens(&mut self, now: Instant) {
-        let pause = now.duration_since(self.listened);
-        self.listened = now;
+        let before = std::mem::replace(&mut self.listened, now);
+        let pause = now.duration_since(before);
         if pause < PAUSE {
             return;
         }
-        for life in self.lives.values_mut().filter(|life| !life.is_excused) {
-            life.last += pause;
-            life.is_excused = true;
+        let gone_after = self.gone_after;
+        let lived = |life: &&mut Life| before.duration_since(life.last) <= gone_after;
+        for life in self.lives.values_mut().filter(lived) {
+            if !life.is_excused {
+                life.last = (life.last + pause).min(now);
+                life.is_excused = true;
+            }
         }
     }
 
@@ -309,6 +314,27 @@ mod tests {
             lives.listens(after(slow + round * held_up));
         }
         assert!(!lives.is_heard("a", after(slow + 9 * held_up)));
+    }
+
+    #[test]
+    fn a_pause_of_this_agents_own_brings_nobody_back_who_was_gone_before() {
+        let start = Instant::now();
+        let mut lives = Lives::new(GONE, BACK, start);
+        let beat = Heard {
+            name: "a",
+            at: 1,
+            word: b"",
+        };
+        lives.heard(&beat, start);
+        let mut now = start;
+        while now < start + 2 * GONE {
+            now += Duration::from_millis(100);
+            lives.listens(now);
+        }
+        assert!(!lives.is_heard("a", now));
+        now += 10 * GONE;
+        lives.listens(now);
+        assert!(!lives.is_heard("a", now));
     }
 
     #[test]

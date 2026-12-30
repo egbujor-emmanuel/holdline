@@ -122,6 +122,7 @@ impl Ingress {
                 public: address.octets(),
                 carrier: [0; 4],
                 kept: 0,
+                tap: 0,
             };
             (given.private, owned)
         });
@@ -198,6 +199,7 @@ mod tests {
             on: Some("w-0".to_owned()),
             to: None,
             carried: false,
+            since: None,
         };
         View {
             given: BTreeMap::from([(ADDRESS, given)]),

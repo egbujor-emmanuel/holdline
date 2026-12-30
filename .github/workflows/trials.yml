@@ -10,7 +10,7 @@ on:
         description: One trial, or all of them side by side
         type: choice
         default: server_lost
-        options: [server_lost, all, moved, to_and_fro, cut_off, stalled, crowded, rough planned, rough stopped, rough removed, rough queued, rough copied, labels, first_packet, other_traffic, speed, cost]
+        options: [server_lost, all, moved, to_and_fro, called_off, cut_off, stalled, crowded, rough planned, rough stopped, rough removed, rough queued, rough copied, labels, first_packet, other_traffic, speed, cost]
       times:
         description: How many times each, every time on a computer of its own
         default: "1"
@@ -30,7 +30,7 @@ jobs:
           TRIAL: ${{ inputs.trial }}
           TIMES: ${{ inputs.times }}
         run: |
-          all='["server_lost","moved","to_and_fro","cut_off","stalled","crowded","rough planned","rough stopped","rough removed","rough queued","rough copied","labels","first_packet","other_traffic","speed","cost"]'
+          all='["server_lost","moved","to_and_fro","called_off","cut_off","stalled","crowded","rough planned","rough stopped","rough removed","rough queued","rough copied","labels","first_packet","other_traffic","speed","cost"]'
           [ "$TRIAL" = all ] || all=$(jq -cn --arg one "$TRIAL" '[$one]')
           echo "trials=$(jq -cn --argjson all "$all" --argjson times "$TIMES" '[range($times) as $n | $all[] | {trial: ., n: ($n + 1)}]')" >> "$GITHUB_OUTPUT"
   trials:
