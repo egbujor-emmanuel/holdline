@@ -39,13 +39,11 @@ TRACED = "sudo sh -c 'cd /sys/kernel/tracing; echo 0 > tracing_on; grep -v ^# tr
 
 
 PIN = """import os, time
-done, vmms, n = set(), {}, 0
+done, n = set(), 0
 while True:
     for p in filter(str.isdigit, os.listdir("/proc")):
         try:
-            if p not in vmms:
-                vmms[p] = open(f"/proc/{p}/comm").read().strip() == "virtax-vmm"
-            for t in os.listdir(f"/proc/{p}/task") if vmms[p] else ():
+            for t in os.listdir(f"/proc/{p}/task") if open(f"/proc/{p}/comm").read().strip() == "virtax-vmm" else ():
                 if t not in done and open(f"/proc/{p}/task/{t}/comm").read().startswith("virtax-cpu-"):
                     os.sched_setaffinity(int(t), {n % os.cpu_count()})
                     done.add(t)
