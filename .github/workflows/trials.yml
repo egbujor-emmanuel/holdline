@@ -12,7 +12,10 @@ on:
         default: server_lost
         options: [server_lost, all, moved, to_and_fro, cut_off, stalled, crowded, rough planned, rough stopped, rough removed, rough queued, rough copied, labels, first_packet, other_traffic, speed, cost]
       times:
-        description: How many times each
+        description: How many times each, every time on a computer of its own
+        default: "1"
+      in_a_row:
+        description: How many times in a row on each computer
         default: "1"
 permissions:
   contents: read
@@ -58,11 +61,15 @@ jobs:
         env:
           TRIAL: ${{ matrix.it.trial }}
           N: ${{ matrix.it.n }}
+          ROW: ${{ inputs.in_a_row }}
         run: |
           mkdir -p said; failed=0
-          # shellcheck disable=SC2086 # a trial and its word
-          sudo try/run.sh $TRIAL 2>&1 | tee "said/${TRIAL// /-}-$N.log"
-          [ "${PIPESTATUS[0]}" = 0 ] || failed=1
+          for k in $(seq "$ROW"); do
+            log="said/${TRIAL// /-}-$N.log"; [ "$ROW" = 1 ] || log="said/${TRIAL// /-}-$N-$k.log"
+            # shellcheck disable=SC2086 # a trial and its word
+            sudo try/run.sh $TRIAL 2>&1 | tee "$log"
+            [ "${PIPESTATUS[0]}" = 0 ] || failed=1
+          done
           { echo "\`\`\`"; grep -hE "PASSED|FAILED|longest silence|own/shared|answer takes|work without" said/*.log | cut -c1-200; echo "\`\`\`"; } >> "$GITHUB_STEP_SUMMARY"
           exit $failed
       - name: Who has which address
