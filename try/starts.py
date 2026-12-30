@@ -1,6 +1,6 @@
 """Not a trial for main: does the program in a machine crash soon after the machine starts, and does that take a point?
 
-Each round starts two machines of one kind, one on each worker, and the kinds take turns: `plain` is virtax as it is and nothing touches it, of `points` virtax is
+Before each round the power of worker-0 is cut, and once it is back two machines start there: `plain`, and in turns `points` or `kept`. `plain` is virtax as it is and nothing touches it, of `points` virtax is
 asked for one point after another from here, with nothing of Holdline's, and `kept` is Holdline's. All run the same program.
 """
 
@@ -12,7 +12,7 @@ import threading
 import time
 from collections import Counter
 
-from common import FAR, HERE, LOADS, TICKS, Outside, _env, log_of, machines, on, say, start, vx, watch_console
+from common import FAR, HERE, LOADS, TICKS, Outside, _env, cut_power, log_of, machines, on, say, start, vx, wait_until_dead, watch_console
 
 LASTS = 55 * 60
 WITHIN = 90.0  # a machine that has not opened its connections by then is looked into
@@ -41,10 +41,10 @@ def main() -> int:
         turn += 1
         ended, ids, watching, hands = threading.Event(), {}, [], []
         try:
-            arm = ("plain", "points", "kept")[turn % 3]
-            for at, node in enumerate(("worker-0", "worker-1")):
+            node = "worker-0"
+            for at, arm in enumerate(("kept" if turn % 2 else "points", "plain")):
                 name = f"{arm}-{turn}-{at}"
-                labels = {"holdline": f"203.0.113.{50 + at}", "holdline-keep": "yes"} if arm == "kept" else {}
+                labels = {"holdline": "203.0.113.50", "holdline-keep": "yes"} if arm == "kept" else {}
                 ids[name] = start(name, labels, "python3", "-c", code, name, FAR, node=node)
                 watching.append(watch_console(ids[name], f"/tmp/console-{name}"))
                 if arm == "points":
@@ -69,7 +69,7 @@ def main() -> int:
             opened, phase = len(outside.of(name)), phases.get(machine, "gone")
             if opened == TICKS + LOADS and phase == "running":
                 continue
-            node = f"worker-{name[-1]}"
+            node = "worker-0"
             how = on(node, f"sudo journalctl -u virtax-worker -o cat --no-pager --since -300s | grep 'command ended' | grep {machine}")
             if crashed and not how:
                 tried[arm] -= 1
@@ -87,6 +87,8 @@ def main() -> int:
             hand.join(40)
         for watch in watching:
             os.killpg(watch.pid, signal.SIGTERM)
+        cut_power("worker-0")  # the crash was seen on a server that had just come back
+        wait_until_dead("worker-0")
         subprocess.run(["bash", str(HERE / "cluster/clean.sh")], capture_output=True)
     say("STARTS PASSED: " + f"tried {dict(tried)}, bad {dict(bad)}" + f", {taken['points']} points by hand")
     return 0
