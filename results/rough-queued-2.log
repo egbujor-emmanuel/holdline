@@ -1,0 +1,44 @@
+on Intel(R) Xeon(R) 6975P-C, Linux 7.0.0-1018-aws
+  14.83 6 of 6 connections open, from own
+  15.54 its public port answers: own
+  27.33 its agent is killed                          own     6 of 6 connections go on, longest silence  3.56 s (tick 3.56, load 1.79), seen from 203.0.113.50
+  27.59 the queue left of a machine long gone is removed
+  33.41 moved live to worker-1                       own     6 of 6 connections go on, longest silence  2.20 s (tick 2.19, load 2.20), seen from 203.0.113.50
+  33.41 the points to carry it on from were taken on worker-1
+  40.87 the agent there is killed                    own     6 of 6 connections go on, longest silence  3.06 s (tick 3.06, load 2.06), seen from 203.0.113.50
+  41.34 worker-1 loses power
+  59.82 the agent that carries it on is killed, in time; machines now:
+  59.83 [('own', 'running', 'to be running')]
+  62.04 its server lost, its rescue killed half way  own     6 of 6 connections go on, longest silence 20.95 s (tick 20.95, load 20.59), seen from 203.0.113.50
+  68.04 after it                                     own     6 of 6 connections go on, longest silence  0.70 s (tick 0.70, load 0.62), seen from 203.0.113.50
+  69.18 its public port answers: own
+  69.58 the agent on worker-0 says:
+2026-12-29T23:50:32.230652Z  INFO holdline::keep: is kept again machine=mch_954d2bf549a9554ab3a8
+2026-12-29T23:50:32.234277Z  INFO holdline::keep: is kept: a point of it is safe machine=mch_954d2bf549a9554ab3a8 address=10.96.0.2
+holdline.service: Sent signal SIGKILL to main process 4367 (holdline) on client request.
+holdline.service: Main process exited, code=killed, status=9/KILL
+holdline.service: Failed with result 'signal'.
+holdline.service: Scheduled restart job, restart counter is at 1.
+Starting holdline.service - Holdline, beside virtax...
+Started holdline.service - Holdline, beside virtax.
+2026-12-29T23:50:42.809589Z  INFO holdline::node: running beside virtax node=worker-0 role=Worker
+2026-12-29T23:50:42.810805Z  INFO holdline::node: is carried by address=203.0.113.50 carrier="none"
+2026-12-29T23:50:42.865438Z  INFO holdline::node: is carried by address=203.0.113.50 carrier="ingress-0"
+2026-12-29T23:50:43.037840Z  INFO holdline::keep: is kept: a point of it is safe machine=mch_954d2bf549a9554ab3a8 address=10.96.0.2
+2026-12-29T23:50:48.918333Z  WARN holdline::keep: no point of it is safe, and what it sends waits: the machine cannot do this in the phase it is in (phase running, toward running) machine=mch_954d2bf549a9554ab3a8
+2026-12-29T23:50:49.630889Z  INFO holdline::node: leaves this worker: it is held until its tap is gone machine="mch_954d2bf549a9554ab3a8"
+2026-12-29T23:51:14.479409Z  INFO holdline::takeover: its server is lost: carrying it on machine=mch_954d2bf549a9554ab3a8 from=worker-1
+holdline.service: Main process exited, code=killed, status=9/KILL
+holdline.service: Failed with result 'signal'.
+holdline.service: Scheduled restart job, restart counter is at 2.
+Starting holdline.service - Holdline, beside virtax...
+Started holdline.service - Holdline, beside virtax.
+2026-12-29T23:51:21.077492Z  INFO holdline::node: running beside virtax node=worker-0 role=Worker
+2026-12-29T23:51:21.078861Z  INFO holdline::node: is carried by address=203.0.113.50 carrier="none"
+2026-12-29T23:51:21.178642Z  INFO holdline::node: is carried by address=203.0.113.50 carrier="ingress-0"
+2026-12-29T23:51:22.085100Z  INFO holdline::node: came here with its connections machine=mch_8e73591ebd84e33976e8 flows=7
+2026-12-29T23:51:22.108274Z  WARN holdline::takeover: a public port does not lead to the copy: no such public port (port prt_c39df7acd0aa07d77b4b)
+2026-12-29T23:51:22.122092Z  INFO holdline::takeover: carried on machine=mch_954d2bf549a9554ab3a8 as_=mch_8e73591ebd84e33976e8 on=worker-0
+2026-12-29T23:51:22.308937Z  INFO holdline::keep: is kept: a point of it is safe machine=mch_8e73591ebd84e33976e8 address=10.96.0.2
+
+  69.58 ONE THING AFTER ANOTHER PASSED

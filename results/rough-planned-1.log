@@ -1,0 +1,48 @@
+on Intel(R) Xeon(R) 6975P-C, Linux 7.0.0-1018-aws
+  14.84 6 of 6 connections open, from own
+  15.64 its public port answers: own
+  27.40 its agent is killed                          own     6 of 6 connections go on, longest silence  3.28 s (tick 3.28, load 2.02), seen from 203.0.113.50
+  27.78 the queue left of a machine long gone is removed
+  33.35 moved live to worker-1                       own     6 of 6 connections go on, longest silence  2.11 s (tick 2.09, load 2.11), seen from 203.0.113.50
+  33.36 the points to carry it on from were taken on worker-1
+  40.76 the agent there is killed                    own     6 of 6 connections go on, longest silence  2.87 s (tick 2.87, load 2.41), seen from 203.0.113.50
+  41.29 what the cluster answers worker-0 is late
+  41.30 worker-1 loses power
+  54.42 when the agent that carries it on was killed, the lost machine was planned
+  54.42 the agent that carries it on is killed, in time; machines now:
+  54.42 [('own', 'running', 'to be running')]
+  58.29 its server lost, its rescue killed half way  own     6 of 6 connections go on, longest silence 17.10 s (tick 17.08, load 17.10), seen from 203.0.113.50
+  64.29 after it                                     own     6 of 6 connections go on, longest silence  1.12 s (tick 1.12, load 0.62), seen from 203.0.113.50
+  65.24 its public port answers: own
+  65.98 the agent on worker-0 says:
+2026-12-29T23:10:58.283785Z  INFO holdline::keep: is kept again machine=mch_dab0db649b519574838c
+2026-12-29T23:10:58.287495Z  INFO holdline::keep: is kept: a point of it is safe machine=mch_dab0db649b519574838c address=10.96.0.2
+holdline.service: Sent signal SIGKILL to main process 4375 (holdline) on client request.
+holdline.service: Main process exited, code=killed, status=9/KILL
+holdline.service: Failed with result 'signal'.
+holdline.service: Scheduled restart job, restart counter is at 1.
+Starting holdline.service - Holdline, beside virtax...
+Started holdline.service - Holdline, beside virtax.
+2026-12-29T23:11:08.781775Z  INFO holdline::node: running beside virtax node=worker-0 role=Worker
+2026-12-29T23:11:08.783891Z  INFO holdline::node: is carried by address=203.0.113.50 carrier="none"
+2026-12-29T23:11:08.796134Z  INFO holdline::node: is carried by address=203.0.113.50 carrier="ingress-1"
+2026-12-29T23:11:08.883086Z  INFO holdline::node: is carried by address=203.0.113.50 carrier="ingress-0"
+2026-12-29T23:11:09.010695Z  INFO holdline::keep: is kept: a point of it is safe machine=mch_dab0db649b519574838c address=10.96.0.2
+2026-12-29T23:11:15.561703Z  WARN holdline::keep: no point of it is safe, and what it sends waits: a worker has not let the disk go yet (disk dsk_a2c3c00ed9e94e194f24, worker worker-0) machine=mch_dab0db649b519574838c
+2026-12-29T23:11:15.587303Z  INFO holdline::node: leaves this worker: it is held until its tap is gone machine="mch_dab0db649b519574838c"
+2026-12-29T23:11:40.350638Z  INFO holdline::takeover: its server is lost: carrying it on machine=mch_dab0db649b519574838c from=worker-1
+holdline.service: Sent signal SIGKILL to main process 5155 (holdline) on client request.
+holdline.service: Main process exited, code=killed, status=9/KILL
+holdline.service: Failed with result 'signal'.
+holdline.service: Scheduled restart job, restart counter is at 2.
+Starting holdline.service - Holdline, beside virtax...
+Started holdline.service - Holdline, beside virtax.
+2026-12-29T23:11:42.507709Z  INFO holdline::node: running beside virtax node=worker-0 role=Worker
+2026-12-29T23:11:42.508551Z  INFO holdline::node: is carried by address=203.0.113.50 carrier="none"
+2026-12-29T23:11:42.609096Z  INFO holdline::node: is carried by address=203.0.113.50 carrier="ingress-0"
+2026-12-29T23:11:43.514700Z  INFO holdline::takeover: its server is lost: carrying it on machine=mch_dab0db649b519574838c from=worker-1
+2026-12-29T23:11:43.873777Z  INFO holdline::takeover: carried on machine=mch_dab0db649b519574838c as_=mch_eebf41960d4522902728 on=worker-0
+2026-12-29T23:11:43.882245Z  INFO holdline::node: came here with its connections machine=mch_eebf41960d4522902728 flows=8
+2026-12-29T23:11:44.848302Z  INFO holdline::keep: is kept: a point of it is safe machine=mch_eebf41960d4522902728 address=10.96.0.2
+
+  65.98 ONE THING AFTER ANOTHER PASSED

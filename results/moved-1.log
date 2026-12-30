@@ -1,0 +1,47 @@
+on Intel(R) Xeon(R) 6975P-C, Linux 7.0.0-1018-aws
+  13.27 12 of 12 connections open, from own, shared
+  18.27 before                                       own     6 of 6 connections go on, longest silence  0.06 s (tick 0.06, load 0.06), seen from 203.0.113.50
+  18.27 before                                       shared  6 of 6 connections go on, longest silence  0.06 s (tick 0.06, load 0.06), seen from 10.77.0.20
+  19.39 both run on {'worker-1'}
+  25.39 moved to worker-1                            own     6 of 6 connections go on, longest silence  1.13 s (tick 1.13, load 1.09), seen from 203.0.113.50
+  25.39 moved to worker-1                            shared  6 of 6 connections go on, longest silence  1.13 s (tick 1.13, load 0.54), seen from 10.77.0.20
+  25.39 worker-0, which they moved off, loses power
+  35.39 the server moved off is lost                 own     6 of 6 connections go on, longest silence  0.06 s (tick 0.06, load 0.06), seen from 203.0.113.50
+  35.39 the server moved off is lost                 shared  0 of 6 connections go on, longest silence 10.01 s (tick 10.01, load 10.00), seen from 10.77.0.20
+  35.44 this one, a load, has been still for 10.0 s; what TCP here says of it:
+State Recv-Q Send-Q Local Address:Port Peer Address:Port Process
+ESTAB 0      291398 203.0.113.200:9000   10.77.0.20:45454 timer:(on,2.846ms,5)
+	 skmem:(r0,rb131072,t0,tb262144,f3066,w300038,o0,bl0,d0) ts sack cubic wscale:7,10 rto:6464 backoff:5 rtt:1.705/0.814 ato:40 mss:1398 pmtu:1600 rcvmss:536 advmss:1548 cwnd:1 ssthresh:82 bytes_sent:8102254 bytes_retrans:9616 bytes_acked:7929856 bytes_received:14 segs_out:5925 segs_in:242 data_segs_out:5924 data_segs_in:1 send 6559531bps lastsnd:3618 lastrcv:22236 lastack:10053 pacing_rate 944364728bps delivery_rate 456489792bps delivered:5801 app_limited busy:11750ms rwnd_limited:663ms(5.6%) unacked:117 retrans:1/8 lost:117 dsack_dups:1 rcv_space:15480 rcv_ssthresh:63988 notsent:128616 minrtt:0.337 snd_wnd:393216
+
+  35.45 this one, a tick, has been still for 10.0 s; what TCP here says of it:
+State Recv-Q Send-Q Local Address:Port Peer Address:Port Process
+ESTAB 0      0      203.0.113.200:9000   10.77.0.20:45456
+	 skmem:(r0,rb131072,t0,tb262144,f0,w0,o0,bl0,d0) ts sack cubic wscale:7,10 rto:202 rtt:1.365/0.805 ato:40 mss:1398 pmtu:1600 rcvmss:536 advmss:1548 cwnd:10 bytes_sent:722 bytes_acked:722 bytes_received:736 segs_out:210 segs_in:419 data_segs_out:208 data_segs_in:209 send 81934066bps lastsnd:10086 lastrcv:10086 lastack:10084 pacing_rate 163793128bps delivery_rate 38833328bps delivered:209 app_limited busy:208ms rcv_space:15480 rcv_ssthresh:63988 minrtt:0.288 snd_wnd:64896
+
+  35.46 this one, a tick, has been still for 10.0 s; what TCP here says of it:
+State Recv-Q Send-Q Local Address:Port Peer Address:Port Process
+ESTAB 0      0      203.0.113.200:9000   10.77.0.20:45476
+	 skmem:(r0,rb131072,t0,tb262144,f0,w0,o0,bl0,d0) ts sack cubic wscale:7,10 rto:201 rtt:0.863/0.382 ato:40 mss:1398 pmtu:1600 rcvmss:536 advmss:1548 cwnd:10 bytes_sent:718 bytes_acked:718 bytes_received:732 segs_out:209 segs_in:417 data_segs_out:207 data_segs_in:208 send 129594438bps lastsnd:10091 lastrcv:10092 lastack:10091 pacing_rate 259113808bps delivery_rate 41576208bps delivered:208 app_limited busy:219ms rcv_space:15480 rcv_ssthresh:63988 minrtt:0.269 snd_wnd:64896
+
+  35.46 this one, a tick, has been still for 10.0 s; what TCP here says of it:
+State Recv-Q Send-Q Local Address:Port Peer Address:Port Process
+ESTAB 0      0      203.0.113.200:9000   10.77.0.20:45460
+	 skmem:(r0,rb131072,t0,tb262144,f0,w0,o0,bl0,d0) ts sack cubic wscale:7,10 rto:202 rtt:1.157/0.717 ato:40 mss:1398 pmtu:1600 rcvmss:536 advmss:1548 cwnd:10 bytes_sent:718 bytes_acked:718 bytes_received:732 segs_out:209 segs_in:417 data_segs_out:207 data_segs_in:208 send 96663786bps lastsnd:10097 lastrcv:10097 lastack:10096 pacing_rate 193264928bps delivery_rate 36077416bps delivered:208 app_limited busy:188ms rcv_space:15480 rcv_ssthresh:63988 minrtt:0.31 snd_wnd:64896
+
+  35.47 this one, a load, has been still for 10.0 s; what TCP here says of it:
+State Recv-Q Send-Q Local Address:Port Peer Address:Port Process
+ESTAB 0      291398 203.0.113.200:9000   10.77.0.20:45490 timer:(on,2.823ms,5)
+	 skmem:(r0,rb131072,t0,tb262144,f3066,w300038,o0,bl0,d0) ts sack cubic wscale:7,10 rto:6464 backoff:5 rtt:1.352/0.62 ato:40 mss:1398 pmtu:1600 rcvmss:536 advmss:1548 cwnd:1 ssthresh:164 bytes_sent:8068702 bytes_retrans:8832 bytes_acked:7897088 bytes_received:14 segs_out:5900 segs_in:241 data_segs_out:5899 data_segs_in:1 send 8272189bps lastsnd:3641 lastrcv:22250 lastack:10076 pacing_rate 5211479288bps delivery_rate 530466400bps delivered:5777 app_limited busy:11759ms rwnd_limited:631ms(5.4%) unacked:117 retrans:1/8 lost:117 dsack_dups:2 rcv_space:15480 rcv_ssthresh:63988 notsent:128616 minrtt:0.283 snd_wnd:384768
+
+  35.47 this one, a tick, has been still for 10.0 s; what TCP here says of it:
+State Recv-Q Send-Q Local Address:Port Peer Address:Port Process
+ESTAB 0      0      203.0.113.200:9000   10.77.0.20:45444
+	 skmem:(r0,rb131072,t0,tb262144,f0,w0,o0,bl0,d0) ts sack cubic wscale:7,10 rto:201 rtt:0.808/0.254 ato:40 mss:1398 pmtu:1600 rcvmss:536 advmss:1548 cwnd:10 bytes_sent:710 bytes_acked:710 bytes_received:724 segs_out:207 segs_in:413 data_segs_out:205 data_segs_in:206 send 138415842bps lastsnd:10114 lastrcv:10114 lastack:10113 pacing_rate 276831680bps delivery_rate 45096768bps delivered:206 app_limited busy:264ms rcv_space:15480 rcv_ssthresh:63988 minrtt:0.248 snd_wnd:64896
+
+  38.85 ingress-0, which carries 203.0.113.50, is cut off from the cluster and not from the outside
+  48.85 the node with the address is cut off         own     6 of 6 connections go on, longest silence  0.91 s (tick 0.91, load 0.66), seen from 203.0.113.50
+  52.22 the cut is mended; 203.0.113.50 is carried by ingress-1
+  61.72 ingress-0, which carries 203.0.113.50 now, loses power
+  71.72 the node with the address is lost            own     6 of 6 connections go on, longest silence  0.90 s (tick 0.90, load 0.66), seen from 203.0.113.50
+  71.72 new connections all came from {'own': {'203.0.113.50'}, 'shared': {'10.77.0.20', '10.77.0.21'}}
+  71.72 MOVED, THEN BOTH LOST PASSED own held: True; virtax as it is broke: True

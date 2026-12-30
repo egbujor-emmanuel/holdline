@@ -1,0 +1,34 @@
+on Intel(R) Xeon(R) 6975P-C, Linux 7.0.0-1018-aws
+  14.84 6 of 6 connections open, from own
+  21.84 before                                       own     6 of 6 connections go on, longest silence  0.91 s (tick 0.91, load 0.48), seen from 203.0.113.50
+  22.69 worker-0 is cut off, and runs on with the machine on it
+  30.89 the cluster says worker-0 is dead
+  34.09 from the cut until all answer again          own     6 of 6 connections go on, longest silence 11.23 s (tick 11.22, load 11.23), seen from 203.0.113.50
+  34.10 the cut is mended
+  46.10 the 12 s after it is mended                  own     6 of 6 connections go on, longest silence  1.00 s (tick 1.00, load 0.54), seen from 203.0.113.50
+  46.87 the old machine ran on for 24.0 s after the cut; noted 96 times behind it and 112 times after
+  46.87   held until a point is safe: 378 1 s after the cut, 402 at its end, 404 at last
+  46.87   let go: 350 1 s after the cut, 350 at its end, 350 at last
+  46.87   left the machine: 350 1 s after the cut, 350 at its end, 350 at last
+  46.87   dropped: no ingress node carries the address: 0 1 s after the cut, 0 at its end, 0 at last
+  46.87   dropped: machine has no address of its own: 0 1 s after the cut, 0 at its end, 0 at last
+  47.44 the agent on worker-0 says:
+Starting holdline.service - Holdline, beside virtax...
+Started holdline.service - Holdline, beside virtax.
+2026-12-29T23:11:11.392726Z  INFO holdline::node: running beside virtax node=worker-0 role=Worker
+2026-12-29T23:11:14.087791Z  INFO holdline::node: is carried by address=203.0.113.50 carrier="ingress-0"
+2026-12-29T23:11:14.202244Z  WARN holdline::keep: no point of it is safe, and what it sends waits: the machine cannot do this in the phase it is in (phase stopped, toward running) machine=mch_44b657b5ff8ac38040dd
+2026-12-29T23:11:25.032903Z  INFO holdline::keep: is kept again machine=mch_44b657b5ff8ac38040dd
+2026-12-29T23:11:25.036764Z  INFO holdline::keep: is kept: a point of it is safe machine=mch_44b657b5ff8ac38040dd address=10.96.0.2
+2026-12-29T23:11:37.193622Z  INFO holdline::node: is carried by address=203.0.113.50 carrier="ingress-1"
+2026-12-29T23:11:37.293507Z  INFO holdline::node: is carried by address=203.0.113.50 carrier="none"
+2026-12-29T23:11:42.412800Z  WARN holdline::follow: the cluster does not answer, what it said stands: no answer in time: deadline has elapsed
+2026-12-29T23:11:42.664190Z  WARN holdline::keep: no point of it is safe, and what it sends waits: no answer came from the control API: code: 'The service is currently unavailable', message: "the connection to a control node broke before it answered": code: 'The service is currently unavailable', message: "the connection to a control node broke before it answered" machine=mch_44b657b5ff8ac38040dd
+2026-12-29T23:11:48.293513Z  INFO holdline::node: is carried by address=203.0.113.50 carrier="ingress-1"
+2026-12-29T23:11:48.794063Z  INFO holdline::node: is carried by address=203.0.113.50 carrier="ingress-0"
+2026-12-29T23:11:49.401277Z  INFO holdline::node: leaves this worker: it is held until its tap is gone machine="mch_44b657b5ff8ac38040dd"
+2026-12-29T23:11:49.408307Z  INFO holdline::follow: the cluster answers again
+2026-12-29T23:11:51.293963Z  INFO holdline::node: is carried by address=203.0.113.50 carrier="ingress-1"
+2026-12-29T23:11:51.794676Z  INFO holdline::node: is carried by address=203.0.113.50 carrier="ingress-0"
+
+  47.44 CUT OFF, THEN MENDED PASSED connections held: True; the old one is quiet: True

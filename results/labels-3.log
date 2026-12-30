@@ -1,0 +1,18 @@
+on Intel(R) Xeon(R) 6975P-C, Linux 7.0.0-1018-aws
+  12.04 6 of 6 connections open, from older
+  30.48 6 of 6 connections open, from first
+  37.48 kept                                         first   6 of 6 connections go on, longest silence  1.08 s (tick 1.08, load 0.61), seen from 203.0.113.50
+  42.49 not kept any more                            first   6 of 6 connections go on, longest silence  0.53 s (tick 0.52, load 0.53), seen from 203.0.113.50
+  47.50 kept again                                   first   6 of 6 connections go on, longest silence  0.73 s (tick 0.72, load 0.73), seen from 203.0.113.50
+  52.51 an older one asks for its address            first   6 of 6 connections go on, longest silence  0.52 s (tick 0.52, load 0.52), seen from 203.0.113.50
+  53.28 refused: [['mch_237949e064455d3a743a', "has no address of its own: 203.0.113.50 is mch_9f67cd5c032426a14ba3's"]]
+  66.21 6 of 6 connections open, from second
+  71.22 second, at the same address                  second  6 of 6 connections go on, longest silence  0.06 s (tick 0.06, load 0.06), seen from 203.0.113.50
+  88.84 6 of 6 connections open, from third
+  93.85 third, at the same address                   third   6 of 6 connections go on, longest silence  0.82 s (tick 0.82, load 0.46), seen from 203.0.113.50
+ 108.48 6 of 6 connections open, from fourth
+ 113.48 fourth, at the same address                  fourth  6 of 6 connections go on, longest silence  0.06 s (tick 0.05, load 0.06), seen from 10.77.0.20
+ 120.51 with its labels taken off, new connections come from {'fourth': {'10.77.0.20'}}
+ 134.74 6 of 6 connections open, from fifth
+ 140.75 another puts back an old note                fifth   6 of 6 connections go on, longest silence  0.06 s (tick 0.06, load 0.06), seen from 203.0.113.50
+ 140.75 LABELS PASSED

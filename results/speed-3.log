@@ -1,0 +1,7 @@
+on Intel(R) Xeon(R) 6973P-C, Linux 7.0.0-1020-azure
+   6.15 shared is seen from 10.77.0.20
+   6.52 own is seen from 203.0.113.50
+  79.55 trips median, us own    603   shared    253   own/shared 2.38   (own [668, 580, 603, 728, 570]   shared [250, 250, 271, 253, 259])
+  79.55 trips p99, us    own   2810   shared   1484   own/shared 1.89   (own [3067, 2533, 2810, 3319, 2622]   shared [1249, 1420, 1886, 1484, 1628])
+  79.55 down  Mbit/s     own   3014   shared   3311   own/shared 0.91   (own [2932, 3014, 3171, 2500, 3080]   shared [3311, 4082, 3183, 3913, 2935])
+  79.55 up    Mbit/s     own   1982   shared   2268   own/shared 0.87   (own [1768, 1778, 2134, 1982, 2063]   shared [2391, 2268, 2270, 2100, 1745])

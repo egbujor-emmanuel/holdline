@@ -1,0 +1,17 @@
+on Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz, Linux 7.0.0-1020-azure
+  19.51 ok  leaves from its own address  own -   shared -
+  19.51 ok  udp                          own [5, 5, '203.0.113.50']   shared [5, 5, '10.77.0.20']
+  19.51 ok  udp in pieces                own [5, 5, '203.0.113.50']   shared [5, 5, '10.77.0.20']
+  19.51 ok  udp that its rules deny      own [0, 2, '']   shared [0, 2, '']
+  19.51 ok  ping                         own ['203.0.113.200', 0]   shared ['203.0.113.200', 0]
+  19.51 ok  ping in pieces               own ['203.0.113.200', 0]   shared ['203.0.113.200', 0]
+  19.51 ok  path                         own [['10.77.0.20', 11], ['203.0.113.1', 11], ['198.51.100.2', 0], ['198.51.100.2', 0]]   shared [['10.77.0.20', 11], ['10.77.0.1', 11], ['198.51.100.2', 0], ['198.51.100.2', 0]]
+  19.51 ok  narrow link                  own [True, 1200]   shared [True, 1200]
+  19.51 ok  a name                       own True   shared True
+  19.51 ok  neighbour                    own shared 10.96.0.2   shared own 10.96.0.3
+  19.51 ok  a neighbour finds it         own -   shared -
+  19.51 ok  answers to an open flow      own ['friend']   shared ['friend']
+  19.51 ok  a public port of virtax's    own -   shared -
+  19.51 ok  what nobody asked for        own -   shared -
+  19.51 came to the doors of own before and after a stranger knocked: {'tcp': 0, 'udp': 0} {'tcp': 0, 'udp': 0} public port: own 203.0.113.1
+  19.51 OTHER TRAFFIC PASSED

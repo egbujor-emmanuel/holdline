@@ -1,0 +1,31 @@
+on Intel(R) Xeon(R) 6975P-C, Linux 7.0.0-1018-aws
+  16.48 12 of 12 connections open, from own, shared
+  39.48 own     an answer takes: median 531, p90 668, p99 834 ms of 133; downloads: 0.12 MB/s of the 1.31 the far side offers
+  39.48 shared  an answer takes: median 3, p90 11, p99 41 ms of 1444; downloads: 1.30 MB/s of the 1.31 the far side offers
+  39.98 on worker-0:
+ADDRESS       MACHINE                   ON        CARRIED BY  OUTLIVES ITS SERVER
+203.0.113.50  mch_8b6f6d7fabab2638af79  worker-0  ingress-0   yes, safe 0.6 s ago
+
+        2295  left the machine
+           0  sent to the outside
+           0  arrived from the outside
+        7839  given to the machine
+           0  sent on to where the machine moved
+           0  ARP answered
+        2324  held until a point is safe
+        2295  let go
+           0  kept for a machine that is away
+           0  opened a connection past its share, which a takeover will not know
+           0  dropped: machine has no address of its own
+           0  dropped: no ingress node carries the address
+           0  dropped: the machine did not ask for it
+           0  dropped: the machine runs nowhere
+           0  dropped: not from a node of the cluster
+           0  dropped: no route out
+           0  dropped: could not be rewritten
+           0  dropped: too many wait already
+           0  dropped: came for a machine that has no address of its own here
+           3  dropped: the host's own, and not IPv4
+           0  dropped: its machine is kept, and not held yet
+
+ 113.36 work without a pause on 4 MiB: kept 2708, stock 4437 thousand writes/s: 61%

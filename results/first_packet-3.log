@@ -1,0 +1,7 @@
+on INTEL(R) XEON(R) PLATINUM 8573C, Linux 7.0.0-1020-azure
+   4.45 a machine without labels sends from {'10.77.0.20'}
+   9.36 started with holdline: 315 datagrams from number 30 on, 0 missing between them, 0 not from 203.0.113.50
+  18.95 started with holdline, holdline-keep: 305 datagrams from number 30 on, 0 missing between them, 0 not from 203.0.113.50
+  23.11 started with holdline: 304 datagrams from number 37 on, 0 missing between them, 0 not from 203.0.113.50
+  33.30 started with holdline, holdline-keep: 313 datagrams from number 30 on, 0 missing between them, 0 not from 203.0.113.50
+  33.71 FROM THE FIRST PACKET PASSED
