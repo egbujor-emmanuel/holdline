@@ -53,10 +53,14 @@ def main() -> int:
         except SystemExit as error:
             say(f"round {turn}: not every machine was made: {str(error)[:300]}")
         begin, whole = time.monotonic(), None
-        gone = lambda: any(m["phase"] == "stopped" and m["id"] in ids.values() for m in machines())  # noqa: E731
-        while time.monotonic() < begin + WITHIN and not (time.monotonic() > begin + 8 and gone()) and (whole is None or time.monotonic() < whole + SEEN):
+        ran: set[str] = set()  # a machine that has not begun to run yet is `stopped` as well
+        crashed = False
+        while time.monotonic() < begin + WITHIN and not crashed and (whole is None or time.monotonic() < whole + SEEN):
             if whole is None and all(len(outside.of(name)) == TICKS + LOADS for name in ids):
                 whole = time.monotonic()
+            now = {m["id"]: m["phase"] for m in machines() if m["id"] in ids.values()}
+            crashed = any(phase != "running" and machine in ran for machine, phase in now.items())
+            ran |= {machine for machine, phase in now.items() if phase == "running"}
             time.sleep(0.5)
         phases = {m["id"]: m["phase"] for m in machines()}
         for name, machine in ids.items():
@@ -65,22 +69,26 @@ def main() -> int:
             opened, phase = len(outside.of(name)), phases.get(machine, "gone")
             if opened == TICKS + LOADS and phase == "running":
                 continue
-            bad[arm] += 1
             node = f"worker-{name[-1]}"
-            say(f"BAD {name} ({machine}): {phase}, {opened} connections were open; its console:\n" + "".join([line for line in open(f"/tmp/console-{name}") if "attached" not in line and "phase" not in line][-25:]))
+            how = on(node, f"sudo journalctl -u virtax-worker -o cat --no-pager --since -300s | grep 'command ended' | grep {machine}")
+            if crashed and not how:
+                tried[arm] -= 1
+                continue  # the other one crashed, and this one was still on its way
+            bad[f"{arm} CRASHED" if how else f"{arm} not open"] += 1
+            say(f"BAD {name} ({machine}): {phase}, {'CRASHED: ' + how[-200:].strip() if how else 'not open'}, {opened} connections were open; its console:\n" + "".join([line for line in open(f"/tmp/console-{name}") if "attached" not in line and "phase" not in line][-25:]))
             said = [line for line in log_of(node, 90, "virtax-worker").splitlines() if machine in line or "WARN" in line or "ERROR" in line]
             say(f"virtax on {node}:\n" + "\n".join(line[:400] for line in said[-60:]))
             say(f"holdline on {node}:\n" + log_of(node, 90)[-3000:])
             say(f"the kernel of {node}:\n" + on(node, "sudo dmesg | tail -5"))
         ended.set()
         if turn % 15 == 0:
-            say(f"round {turn}: " + ", ".join(f"{arm} {bad[arm]} bad of {tried[arm]}" for arm in tried) + f", {taken['points']} points by hand")
+            say(f"round {turn}: " + f"tried {dict(tried)}, bad {dict(bad)}" + f", {taken['points']} points by hand")
         for hand in hands:
             hand.join(40)
         for watch in watching:
             os.killpg(watch.pid, signal.SIGTERM)
         subprocess.run(["bash", str(HERE / "cluster/clean.sh")], capture_output=True)
-    say("STARTS PASSED: " + ", ".join(f"{arm} {bad[arm]} bad of {tried[arm]}" for arm in tried) + f", {taken['points']} points by hand")
+    say("STARTS PASSED: " + f"tried {dict(tried)}, bad {dict(bad)}" + f", {taken['points']} points by hand")
     return 0
 
 
