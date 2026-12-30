@@ -1,6 +1,6 @@
 """Not a trial for main: does the program in a machine crash soon after the machine starts, and does that take a point?
 
-Each round starts six machines, three on each worker: `plain` is virtax as it is and nothing touches it, of `points` virtax is
+Each round starts two machines of one kind, one on each worker, and the kinds take turns: `plain` is virtax as it is and nothing touches it, of `points` virtax is
 asked for one point after another from here, with nothing of Holdline's, and `kept` is Holdline's. All run the same program.
 """
 
@@ -14,8 +14,8 @@ from collections import Counter
 
 from common import FAR, HERE, LOADS, TICKS, Outside, _env, log_of, machines, on, say, start, vx, watch_console
 
-LASTS = 25 * 60
-WITHIN = 40.0  # a machine that has not opened its connections by then is looked into
+LASTS = 55 * 60
+WITHIN = 90.0  # a machine that has not opened its connections by then is looked into
 SEEN = 3.0  # and one that has is watched for so long after
 
 
@@ -41,19 +41,20 @@ def main() -> int:
         turn += 1
         ended, ids, watching, hands = threading.Event(), {}, [], []
         try:
+            arm = ("plain", "points", "kept")[turn % 3]
             for at, node in enumerate(("worker-0", "worker-1")):
-                for arm in ("plain", "points", "kept"):
-                    name = f"{arm}-{turn}-{at}"
-                    labels = {"holdline": f"203.0.113.{50 + at}", "holdline-keep": "yes"} if arm == "kept" else {}
-                    ids[name] = start(name, labels, "python3", "-c", code, name, FAR, node=node)
-                    watching.append(watch_console(ids[name], f"/tmp/console-{name}"))
-                    if arm == "points":
-                        hands.append(threading.Thread(target=points_over_and_over, args=(ids[name], ended, taken), daemon=True))
-                        hands[-1].start()
+                name = f"{arm}-{turn}-{at}"
+                labels = {"holdline": f"203.0.113.{50 + at}", "holdline-keep": "yes"} if arm == "kept" else {}
+                ids[name] = start(name, labels, "python3", "-c", code, name, FAR, node=node)
+                watching.append(watch_console(ids[name], f"/tmp/console-{name}"))
+                if arm == "points":
+                    hands.append(threading.Thread(target=points_over_and_over, args=(ids[name], ended, taken), daemon=True))
+                    hands[-1].start()
         except SystemExit as error:
             say(f"round {turn}: not every machine was made: {str(error)[:300]}")
         begin, whole = time.monotonic(), None
-        while time.monotonic() < begin + WITHIN and (whole is None or time.monotonic() < whole + SEEN):
+        gone = lambda: any(m["phase"] == "stopped" and m["id"] in ids.values() for m in machines())  # noqa: E731
+        while time.monotonic() < begin + WITHIN and not (time.monotonic() > begin + 8 and gone()) and (whole is None or time.monotonic() < whole + SEEN):
             if whole is None and all(len(outside.of(name)) == TICKS + LOADS for name in ids):
                 whole = time.monotonic()
             time.sleep(0.5)
@@ -66,13 +67,13 @@ def main() -> int:
                 continue
             bad[arm] += 1
             node = f"worker-{name[-1]}"
-            say(f"BAD {name} ({machine}): {phase}, {opened} connections were open; its console:\n" + "".join(open(f"/tmp/console-{name}").readlines()[-25:]))
+            say(f"BAD {name} ({machine}): {phase}, {opened} connections were open; its console:\n" + "".join([line for line in open(f"/tmp/console-{name}") if "attached" not in line and "phase" not in line][-25:]))
             said = [line for line in log_of(node, 90, "virtax-worker").splitlines() if machine in line or "WARN" in line or "ERROR" in line]
             say(f"virtax on {node}:\n" + "\n".join(line[:400] for line in said[-60:]))
             say(f"holdline on {node}:\n" + log_of(node, 90)[-3000:])
             say(f"the kernel of {node}:\n" + on(node, "sudo dmesg | tail -5"))
         ended.set()
-        if turn % 5 == 0 or any(bad.values()) and turn % 2 == 0:
+        if turn % 15 == 0:
             say(f"round {turn}: " + ", ".join(f"{arm} {bad[arm]} bad of {tried[arm]}" for arm in tried) + f", {taken['points']} points by hand")
         for hand in hands:
             hand.join(40)
