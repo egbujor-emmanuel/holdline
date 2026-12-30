@@ -45,7 +45,7 @@ jobs:
     steps:
       - name: An Intel processor
         run: |
-          grep -m1 "model name" /proc/cpuinfo; grep -q GenuineIntel /proc/cpuinfo && exit 0
+          grep -m1 "model name" /proc/cpuinfo; grep -q 6973P-C /proc/cpuinfo && exit 0  # on this branch: only where it was seen
           echo "::error::GitHub gave this trial an AMD computer. There a machine of plain virtax, without Holdline, now and then freezes as it is moved. Nothing was tried: once this run has ended, choose 'Re-run failed jobs' until it gets an Intel one."
           exit 1
       - uses: actions/checkout@v7
