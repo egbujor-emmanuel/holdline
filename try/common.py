@@ -26,6 +26,7 @@ KEPT = {"holdline": OWN, "holdline-keep": "yes"}
 TICKS, LOADS = 4, 2  # what inside.py opens in each machine
 KINDS = "tick", "load"
 STUCK = 5.0  # a connection silent this long at the end of a phase is lost
+SLOW = 60.0  # a start that takes longer than this is looked into
 STARTS = 480.0  # so long a machine may take to start: on some of GitHub's computers one of plain virtax takes three minutes
 BLOCK = 1024  # times a SHA-256, in one piece of a download
 BYTES_ACKED = 120  # where the kernel says so in its struct tcp_info
@@ -345,13 +346,29 @@ def start(name: str, labels: dict[str, str], *command: str, options: Iterable[st
     return vx("machine", "create", disk, "--name", name, *size, *marked, *options, "--", *command)["id"]
 
 
+def look_into(outside: Outside, ids: dict[str, str]) -> None:
+    """Says how far each machine has come whose connections are not all open, and what the servers know of it."""
+    phases = {m["id"]: m["phase"] for m in machines()}
+    for name, machine in ids.items():
+        say(
+            f"slow to start: {name} ({machine}, {private(machine)}) is {phases.get(machine, 'gone')}, {len(outside.of(name))} of"
+            f" {TICKS + LOADS} connections open, new ones seen from {sorted(outside.sources.get(name, ()))}; it says:\n{words_of(machine)}"
+        )
+    for node in "worker-0", "worker-1", "ingress-0", "ingress-1":
+        say(f"holdline on {node}:\n{on(node, 'sudo holdline status')}\n{log_of(node, 120)}")
+    say("virtax on worker-0:\n" + log_of("worker-0", 120, "virtax-worker"))
+    say("the queues on worker-0:\n" + on("worker-0", "sudo tc -s qdisc show | grep -A3 -E 'plug|tap'"))
+
+
 def start_talking(outside: Outside, asked: dict[str, dict[str, str]]) -> dict[str, str]:
     """Starts machines that open six connections each, and gives their ids once all are open."""
     code = (HERE / "inside.py").read_text()
     ids = {name: start(name, labels, "python3", "-c", code, name, FAR) for name, labels in asked.items()}
     wanted = (TICKS + LOADS) * len(asked)
     count = lambda: sum(len(outside.of(name)) for name in asked)  # noqa: E731
-    wait_until(lambda: count() >= wanted, STARTS)
+    if not wait_until(lambda: count() >= wanted, SLOW):
+        look_into(outside, ids)
+        wait_until(lambda: count() >= wanted, STARTS - SLOW)
     say(f"{count()} of {wanted} connections open, from {', '.join(asked)}")
     if count() < wanted:
         sys.exit("the machines did not open their connections")
