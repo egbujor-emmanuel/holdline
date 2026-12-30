@@ -13,7 +13,7 @@
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd); root=$(dirname "$here"); logs=/var/lib/rig/logs
 [ "$(id -u)" = 0 ] || { echo "it makes bridges and virtual machines: run it with sudo"; exit 1; }
-export HOME=/root PATH=/root/.cargo/bin:$PATH VIRTAX=${VIRTAX:-0.1.26}
+export HOME=/root PATH=/root/.cargo/bin:$PATH VIRTAX=${VIRTAX:-0.1.27}
 usage() { sed -n '3,11p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 
 holdline() { # up|down
@@ -49,7 +49,7 @@ case ${1:-} in
   all) all "${2:-1}";;
   status) ssh -F /var/lib/rig/ssh_config 10.77.0.20 sudo holdline status;;
   down) holdline down || true; bash "$here/cluster/nodes.sh" gone;;
-  frozen) case "${2:-}" in alone|memory|traced) holdline down;; esac; trial "$@";;
+  frozen) case "${2:-}" in alone|memory|traced|pinned) holdline down;; esac; trial "$@";;
   moved|server_lost|crowded|cut_off|stalled|rough|labels|first_packet|other_traffic|speed|cost) trial "$@";;
   *) usage;;
 esac
