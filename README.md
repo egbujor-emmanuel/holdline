@@ -12,6 +12,8 @@ Your payment provider lets in one address, and your worker has held a connection
 
 Holdline gives a [virtax](https://github.com/boxd-sh/virtax) machine an outside address of its own, and keeps the connections the machine has opened: when it is moved, when the server it came from dies, and, with one more label, when its own server dies. virtax is not patched, and nothing is installed in your machine.
 
+**The power was cut 158 times more, and every time all six connections went on**, while plain virtax beside it lost all six. 160 were begun, ten in a row on each of 16 of GitHub's computers; in the other 2 a machine never started, so there was nothing to cut. [What happened there](#measured), [the logs](results/in_a_row).
+
 | Start here | What it is |
 |---|---|
 | **[Watch the film](https://github.com/egbujor-emmanuel/holdline/releases/tag/film)** | 2 minutes 44 seconds: the problem, how it is solved, how you use it, and the power cut for real |
@@ -87,6 +89,8 @@ Every fault is real: the power of a virtual server is cut with `SIGKILL`, a cabl
 | Machines send from their first instant | 0 of 3,710 packets under another address |  | [1](results/first_packet-1.log) [2](results/first_packet-2.log) [3](results/first_packet-3.log) |
 
 Silence is the longest any connection had to wait, over three runs of each. Most of it after a lost server is virtax's own wait before it calls a server dead: 30 s unless you set `dead_after`. The trials set it to 10 s. Four connections in six carry a number and its echo. Two are downloads, and one of those goes on when the machine has acknowledged more of it.
+
+A server that loses power, `server_lost`, was also begun 160 times more, ten in a row on each of 16 computers ([one run](https://github.com/egbujor-emmanuel/holdline/actions/runs/52647588860), [another](https://github.com/egbujor-emmanuel/holdline/actions/runs/52654302366), [the logs](results/in_a_row)). In 158 the power was cut, and all six connections went on every time, after 2.5 to 13.6 s, half of the times within 6.0 s. In the other 2, one of the machines never got its connections open, so no power was cut. One log says why: the program in the machine that was to be kept crashed as it started. Plain machines do that as well: on servers that had just come back from a power cut, 3 of 240 without a label crashed in the same way, and none of 120 with Holdline's ([the logs](results/starts)).
 
 `other_traffic` checks what is not a plain TCP connection. Each of these works from the machine's own address: UDP, UDP and ping in pieces, traceroute, a link on the way that takes only 1,200 bytes, names, neighbours on the same network, and a public port of virtax's. What the egress rules deny is still denied, and a stranger who tries the address finds nothing.
 

@@ -1,0 +1,342 @@
+on Intel(R) Xeon(R) 6973P-C, Linux 7.0.0-1020-azure
+  60.15 slow to start: own (mch_0f1310176bf31ab87900, 10.96.0.2) is stopped, 0 of 6 connections open, new ones seen from []; it says:
+error: the machine cannot do this in the phase it is in
+  phase: stopped
+
+  60.17 slow to start: shared (mch_7a501e4cf9dce719019c, 10.96.0.3) is running, 6 of 6 connections open, new ones seen from ['10.77.0.20']; it says:
+
+  61.21 holdline on worker-0:
+ADDRESS       MACHINE                   ON         CARRIED BY  OUTLIVES ITS SERVER
+203.0.113.50  mch_0f1310176bf31ab87900  no worker  ingress-0   asked for; its worker says more
+
+           0  left the machine
+           0  sent to the outside
+           0  arrived from the outside
+           0  given to the machine
+           0  sent on to where the machine moved
+           0  ARP answered
+           0  held until a point is safe
+           0  let go
+           0  kept for a machine that is away
+           0  opened a connection past its share, which a takeover will not know
+           0  dropped: machine has no address of its own
+           0  dropped: no ingress node carries the address
+           0  dropped: the machine did not ask for it
+           0  dropped: the machine runs nowhere
+           0  dropped: not from a node of the cluster
+           0  dropped: no route out
+           0  dropped: could not be rewritten
+           0  dropped: too many wait already
+           0  dropped: came for a machine that has no address of its own here
+           4  dropped: the host's own, and not IPv4
+           0  dropped: its machine is kept, and not held yet
+
+Starting holdline.service - Holdline, beside virtax...
+2026-12-30T02:01:08.753166Z  WARN holdline::run: waiting for virtax on this node: virtax has no map at /sys/fs/bpf/virtax-net/VIRTAX_CONFIG: `BPF_OBJ_GET` failed: No such file or directory (os error 2)
+Started holdline.service - Holdline, beside virtax.
+2026-12-30T02:01:10.797504Z  WARN holdline::run: waiting for virtax on this node: ip route replace default dev holdline0 table 28535: RTNETLINK answers: No such device
+2026-12-30T02:01:11.822830Z  INFO holdline::node: running beside virtax node=worker-0 role=Worker
+2026-12-30T02:01:11.829921Z  INFO holdline::node: is carried by address=203.0.113.50 carrier="none"
+2026-12-30T02:01:11.927299Z  INFO holdline::node: is carried by address=203.0.113.50 carrier="ingress-0"
+2026-12-30T02:01:26.282309Z  INFO holdline::node: is carried by address=203.0.113.50 carrier="ingress-0"
+2026-12-30T02:01:26.476023Z  WARN holdline::keep: no point of it is safe, and what it sends waits: the machine cannot do this in the phase it is in (phase stopped, toward running) machine=mch_0f1310176bf31ab87900
+2026-12-30T02:01:33.829327Z  INFO holdline::keep: is kept again machine=mch_0f1310176bf31ab87900
+2026-12-30T02:01:33.834989Z  INFO holdline::keep: is kept: a point of it is safe machine=mch_0f1310176bf31ab87900 address=10.96.0.2
+2026-12-30T02:01:36.346618Z  INFO holdline::node: is kept here no more machine="mch_0f1310176bf31ab87900"
+
+  62.19 holdline on worker-1:
+ADDRESS       MACHINE                   ON         CARRIED BY  OUTLIVES ITS SERVER
+203.0.113.50  mch_0f1310176bf31ab87900  no worker  ingress-0   asked for; its worker says more
+
+        4055  left the machine
+           0  sent to the outside
+           0  arrived from the outside
+        7883  given to the machine
+           0  sent on to where the machine moved
+           0  ARP answered
+        4104  held until a point is safe
+        4055  let go
+           0  kept for a machine that is away
+           0  opened a connection past its share, which a takeover will not know
+           0  dropped: machine has no address of its own
+           0  dropped: no ingress node carries the address
+           2  dropped: the machine did not ask for it
+           2  dropped: the machine runs nowhere
+           0  dropped: not from a node of the cluster
+           0  dropped: no route out
+           0  dropped: could not be rewritten
+           0  dropped: too many wait already
+           0  dropped: came for a machine that has no address of its own here
+           6  dropped: the host's own, and not IPv4
+           0  dropped: its machine is kept, and not held yet
+
+2026-12-30T02:00:43.823332Z  INFO holdline::takeover: its server is lost: carrying it on machine=mch_47c877c41659a5bee528 from=worker-0
+2026-12-30T02:00:44.249718Z  INFO holdline::node: came here with its connections machine=mch_85a696e4a40a6b080bc6 flows=6
+2026-12-30T02:00:44.263729Z  INFO holdline::takeover: carried on machine=mch_47c877c41659a5bee528 as_=mch_85a696e4a40a6b080bc6 on=worker-1
+2026-12-30T02:00:45.015963Z  INFO holdline::keep: is kept: a point of it is safe machine=mch_85a696e4a40a6b080bc6 address=10.96.0.2
+2026-12-30T02:01:15.342844Z  WARN holdline::keep: no point of it is safe, and what it sends waits: a worker has not let the disk go yet (disk dsk_60815b521f6ef7a459b0, worker worker-1) machine=mch_85a696e4a40a6b080bc6
+2026-12-30T02:01:24.969002Z  INFO holdline::node: is kept here no more machine="mch_85a696e4a40a6b080bc6"
+2026-12-30T02:01:27.065536Z  INFO holdline::node: is carried by address=203.0.113.50 carrier="ingress-0"
+
+  63.10 holdline on ingress-0:
+ADDRESS       MACHINE                   ON         CARRIED BY  OUTLIVES ITS SERVER
+203.0.113.50  mch_0f1310176bf31ab87900  no worker  ingress-0   asked for; its worker says more
+
+           0  left the machine
+        5850  sent to the outside
+       12737  arrived from the outside
+           0  given to the machine
+           0  sent on to where the machine moved
+           1  ARP answered
+           0  held until a point is safe
+           0  let go
+         163  kept for a machine that is away
+           0  opened a connection past its share, which a takeover will not know
+           0  dropped: machine has no address of its own
+           0  dropped: no ingress node carries the address
+           0  dropped: the machine did not ask for it
+           1  dropped: the machine runs nowhere
+           0  dropped: not from a node of the cluster
+           0  dropped: no route out
+           0  dropped: could not be rewritten
+           0  dropped: too many wait already
+           0  dropped: came for a machine that has no address of its own here
+           0  dropped: the host's own, and not IPv4
+           0  dropped: its machine is kept, and not held yet
+
+2026-12-30T02:01:26.951297Z  INFO holdline::node: is carried by address=203.0.113.50 carrier="ingress-0"
+
+  64.03 holdline on ingress-1:
+ADDRESS       MACHINE                   ON         CARRIED BY  OUTLIVES ITS SERVER
+203.0.113.50  mch_0f1310176bf31ab87900  no worker  ingress-0   asked for; its worker says more
+
+           0  left the machine
+           0  sent to the outside
+           0  arrived from the outside
+           0  given to the machine
+           0  sent on to where the machine moved
+           0  ARP answered
+           0  held until a point is safe
+           0  let go
+           0  kept for a machine that is away
+           0  opened a connection past its share, which a takeover will not know
+           0  dropped: machine has no address of its own
+           0  dropped: no ingress node carries the address
+           0  dropped: the machine did not ask for it
+           0  dropped: the machine runs nowhere
+           0  dropped: not from a node of the cluster
+           0  dropped: no route out
+           0  dropped: could not be rewritten
+           0  dropped: too many wait already
+           0  dropped: came for a machine that has no address of its own here
+           0  dropped: the host's own, and not IPv4
+           0  dropped: its machine is kept, and not held yet
+
+2026-12-30T02:01:27.034721Z  INFO holdline::node: is carried by address=203.0.113.50 carrier="ingress-0"
+
+  64.33 virtax on worker-0:
+[2m2026-12-30T02:01:12.845320Z[0m [32m INFO[0m [1mvirtax.machine.alter[0m[1m{[0m[3motel.name[0m[2m=[0m"virtax.machine.alter" [3mvirtax.machine.id[0m[2m=[0mmch_e82bcb35ddae26215ec6 [3mvirtax.raft.position[0m[2m=[0m4467[1m}[0m[2m:[0m [2mvirtax_worker::work::alter[0m[2m:[0m the volume is served at its size [3mid[0m[2m=[0mmch_e82bcb35ddae26215ec6 [3mvolume[0m[2m=[0mdsk_0c59587a0969001352c2 [3msize[0m[2m=[0m10737418240
+[2m2026-12-30T02:01:12.845336Z[0m [32m INFO[0m [1mvirtax.machine.alter[0m[1m{[0m[3motel.name[0m[2m=[0m"virtax.machine.alter" [3mvirtax.machine.id[0m[2m=[0mmch_e82bcb35ddae26215ec6 [3mvirtax.raft.position[0m[2m=[0m4467[1m}[0m[2m:[0m [2mvirtax_worker::link[0m[2m:[0m ordering the storage server [3morder[0m[2m=[0mGrow { volume: VolumeName("dsk_0c59587a0969001352c2"), size: 10737418240 }
+[2m2026-12-30T02:01:12.845955Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m answered a volume [3mquestion[0m[2m=[0m7 [3mvolume[0m[2m=[0mdsk_f13c913e94fbc6cd7ec6 [3mlayers[0m[2m=[0m17 [3msegments[0m[2m=[0m32
+[2m2026-12-30T02:01:12.846125Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m told dropped [3mvolume[0m[2m=[0m"dsk_f13c913e94fbc6cd7ec6"
+[2m2026-12-30T02:01:12.847357Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m answered a volume [3mquestion[0m[2m=[0m8 [3mvolume[0m[2m=[0mdsk_f13c913e94fbc6cd7ec6 [3mlayers[0m[2m=[0m17 [3msegments[0m[2m=[0m32
+[2m2026-12-30T02:01:12.849508Z[0m [32m INFO[0m [2mvirtax_worker::work[0m[2m:[0m a layer of memory is given up [3mlayer[0m[2m=[0mmch_47c877c41659a5bee528.18f5e58c76e507b1 [3moutcome[0m[2m=[0mMissing
+[2m2026-12-30T02:01:12.849535Z[0m [32m INFO[0m [2mvirtax_worker::work[0m[2m:[0m a layer of memory is given up [3mlayer[0m[2m=[0mmch_47c877c41659a5bee528.18f5e58e310ba34e [3moutcome[0m[2m=[0mMissing
+[2m2026-12-30T02:01:12.849544Z[0m [32m INFO[0m [2mvirtax_worker::work[0m[2m:[0m a layer of memory is given up [3mlayer[0m[2m=[0mmch_47c877c41659a5bee528.18f5e58ebf28c9b8 [3moutcome[0m[2m=[0mMissing
+[2m2026-12-30T02:01:12.849556Z[0m [32m INFO[0m [2mvirtax_worker::work[0m[2m:[0m a layer of memory is given up [3mlayer[0m[2m=[0mmch_47c877c41659a5bee528.18f5e58ee5fb20b4 [3moutcome[0m[2m=[0mMissing
+[2m2026-12-30T02:01:12.849563Z[0m [32m INFO[0m [2mvirtax_worker::work[0m[2m:[0m a layer of memory is given up [3mlayer[0m[2m=[0mmch_47c877c41659a5bee528.18f5e58f08d80105 [3moutcome[0m[2m=[0mMissing
+[2m2026-12-30T02:01:12.849569Z[0m [32m INFO[0m [2mvirtax_worker::work[0m[2m:[0m a layer of memory is given up [3mlayer[0m[2m=[0mmch_47c877c41659a5bee528.18f5e58f305cbe36 [3moutcome[0m[2m=[0mMissing
+[2m2026-12-30T02:01:12.849574Z[0m [32m INFO[0m [2mvirtax_worker::work[0m[2m:[0m a layer of memory is given up [3mlayer[0m[2m=[0mmch_47c877c41659a5bee528.18f5e58f51c62c55 [3moutcome[0m[2m=[0mMissing
+[2m2026-12-30T02:01:12.849591Z[0m [32m INFO[0m [2mvirtax_worker::work[0m[2m:[0m a layer of memory is given up [3mlayer[0m[2m=[0mmch_47c877c41659a5bee528.18f5e58f75e5e12c [3moutcome[0m[2m=[0mMissing
+[2m2026-12-30T02:01:12.849596Z[0m [32m INFO[0m [2mvirtax_worker::work[0m[2m:[0m a layer of memory is given up [3mlayer[0m[2m=[0mmch_47c877c41659a5bee528.18f5e58f95a759ce [3moutcome[0m[2m=[0mMissing
+[2m2026-12-30T02:01:12.849602Z[0m [32m INFO[0m [2mvirtax_worker::work[0m[2m:[0m a layer of memory is given up [3mlayer[0m[2m=[0mmch_47c877c41659a5bee528.18f5e58fb7ec1f37 [3moutcome[0m[2m=[0mMissing
+[2m2026-12-30T02:01:12.849610Z[0m [32m INFO[0m [2mvirtax_worker::work[0m[2m:[0m a layer of memory is given up [3mlayer[0m[2m=[0mmch_47c877c41659a5bee528.18f5e58fdb7ec08e [3moutcome[0m[2m=[0mMissing
+[2m2026-12-30T02:01:12.849616Z[0m [32m INFO[0m [2mvirtax_worker::work[0m[2m:[0m a layer of memory is given up [3mlayer[0m[2m=[0mmch_47c877c41659a5bee528.18f5e58fff54f4de [3moutcome[0m[2m=[0mMissing
+[2m2026-12-30T02:01:12.849622Z[0m [32m INFO[0m [2mvirtax_worker::work[0m[2m:[0m a layer of memory is given up [3mlayer[0m[2m=[0mmch_47c877c41659a5bee528.18f5e590206f8aca [3moutcome[0m[2m=[0mMissing
+[2m2026-12-30T02:01:12.849627Z[0m [32m INFO[0m [2mvirtax_worker::work[0m[2m:[0m a layer of memory is given up [3mlayer[0m[2m=[0mmch_47c877c41659a5bee528.18f5e590480b19a3 [3moutcome[0m[2m=[0mMissing
+[2m2026-12-30T02:01:12.849634Z[0m [32m INFO[0m [2mvirtax_worker::work[0m[2m:[0m a layer of memory is given up [3mlayer[0m[2m=[0mmch_47c877c41659a5bee528.18f5e590710e26ce [3moutcome[0m[2m=[0mMissing
+[2m2026-12-30T02:01:12.849657Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m ordering the storage server [3morder[0m[2m=[0mForget([Memory(MemoryLayerName("mch_47c877c41659a5bee528.18f5e58c76e507b1")), Memory(MemoryLayerName("mch_47c877c41659a5bee528.18f5e58e310ba34e")), Memory(MemoryLayerName("mch_47c877c41659a5bee528.18f5e58ebf28c9b8")), Memory(MemoryLayerName("mch_47c877c41659a5bee528.18f5e58ee5fb20b4")), Memory(MemoryLayerName("mch_47c877c41659a5bee528.18f5e58f08d80105")), Memory(MemoryLayerName("mch_47c877c41659a5bee528.18f5e58f305cbe36")), Memory(MemoryLayerName("mch_47c877c41659a5bee528.18f5e58f51c62c55")), Memory(MemoryLayerName("mch_47c877c41659a5bee528.18f5e58f75e5e12c")), Memory(MemoryLayerName("mch_47c877c41659a5bee528.18f5e58f95a759ce")), Memory(MemoryLayerName("mch_47c877c41659a5bee528.18f5e58fb7ec1f37")), Memory(MemoryLayerName("mch_47c877c41659a5bee528.18f5e58fdb7ec08e")), Memory(MemoryLayerName("mch_47c877c41659a5bee528.18f5e58fff54f4de")), Memory(MemoryLayerName("mch_47c877c41659a5bee528.18f5e590206f8aca")), Memory(MemoryLayerName("mch_47c877c41659a5bee528.18f5e590480b19a3")), Memory(MemoryLayerName("mch_47c877c41659a5bee528.18f5e590710e26ce"))])
+[2m2026-12-30T02:01:12.854136Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m answered a volume [3mquestion[0m[2m=[0m9 [3mvolume[0m[2m=[0mdsk_f13c913e94fbc6cd7ec6 [3mlayers[0m[2m=[0m17 [3msegments[0m[2m=[0m32
+[2m2026-12-30T02:01:12.854426Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m told dropped [3mvolume[0m[2m=[0m"dsk_f13c913e94fbc6cd7ec6"
+virtax-worker.service: Sent signal SIGCONT to main process 943 (virtax-worker) on client request.
+[2m2026-12-30T02:01:14.373027Z[0m [32m INFO[0m [2mvirtax_worker::real[0m[2m:[0m the pool's room for a storage server took long to answer [3mtook_us[0m[2m=[0m4493 [3mcounted[0m[2m=[0mtrue
+[2m2026-12-30T02:01:14.398829Z[0m [32m INFO[0m [1mvirtax.machine[0m[1m{[0m[3motel.name[0m[2m=[0m"virtax.machine.stop" [3mvirtax.machine.id[0m[2m=[0mmch_e82bcb35ddae26215ec6 [3mvirtax.raft.position[0m[2m=[0m4483[1m}[0m[2m:[0m [2mvirtax_worker::work[0m[2m:[0m init is asked to shut the machine down [3mid[0m[2m=[0mmch_e82bcb35ddae26215ec6 [3mgrace_ms[0m[2m=[0m10000
+[2m2026-12-30T02:01:18.781239Z[0m [32m INFO[0m [2mvirtax_worker::inside[0m[2m:[0m init did not answer the first begin; trying again: code: 'The operation was aborted', message: "a newer telling came" [3mmachine[0m[2m=[0mmch_e82bcb35ddae26215ec6
+[2m2026-12-30T02:01:18.781565Z[0m [32m INFO[0m [1mvirtax.machine[0m[1m{[0m[3motel.name[0m[2m=[0m"virtax.machine.stop" [3mvirtax.machine.id[0m[2m=[0mmch_e82bcb35ddae26215ec6 [3mvirtax.raft.position[0m[2m=[0m4483[1m}[0m[2m:[0m [2mvirtax_worker::work[0m[2m:[0m init shut the machine down [3mid[0m[2m=[0mmch_e82bcb35ddae26215ec6 [3mtook_ms[0m[2m=[0m4382
+[2m2026-12-30T02:01:18.811515Z[0m [32m INFO[0m [2mvirtax_worker::vmm[0m[2m:[0m a vmm ended [3mended[0m[2m=[0mOk(ExitStatus(unix_wait_status(0)))
+[2m2026-12-30T02:01:18.830903Z[0m [32m INFO[0m [1mvirtax.machine[0m[1m{[0m[3motel.name[0m[2m=[0m"virtax.machine.stop" [3mvirtax.machine.id[0m[2m=[0mmch_e82bcb35ddae26215ec6 [3mvirtax.raft.position[0m[2m=[0m4483[1m}[0m[2m:[0m [2mvirtax_worker::vmm[0m[2m:[0m a vmm is ended [3mpid[0m[2m=[0m1197 [3msocket[0m[2m=[0m/run/virtax/vmm/vmm.18f5e59912e40b4c.sock
+[2m2026-12-30T02:01:18.834942Z[0m [32m INFO[0m [1mvirtax.machine[0m[1m{[0m[3motel.name[0m[2m=[0m"virtax.machine.stop" [3mvirtax.machine.id[0m[2m=[0mmch_e82bcb35ddae26215ec6 [3mvirtax.raft.position[0m[2m=[0m4483[1m}[0m[2m:[0m [2mvirtax_worker::work[0m[2m:[0m a region is given up [3mid[0m[2m=[0mmch_e82bcb35ddae26215ec6 [3mregion[0m[2m=[0mregion-1 [3moutcome[0m[2m=[0mDone
+[2m2026-12-30T02:01:18.843902Z[0m [32m INFO[0m [1mvirtax.machine[0m[1m{[0m[3motel.name[0m[2m=[0m"virtax.machine.stop" [3mvirtax.machine.id[0m[2m=[0mmch_e82bcb35ddae26215ec6 [3mvirtax.raft.position[0m[2m=[0m4483[1m}[0m[2m:[0m [2mvirtax_network::network[0m[2m:[0m the tap is gone [3mtap[0m[2m=[0mvirtax-xd044371
+[2m2026-12-30T02:01:18.847273Z[0m [32m INFO[0m [1mvirtax.machine[0m[1m{[0m[3motel.name[0m[2m=[0m"virtax.machine.stop" [3mvirtax.machine.id[0m[2m=[0mmch_e82bcb35ddae26215ec6 [3mvirtax.raft.position[0m[2m=[0m4483[1m}[0m[2m:[0m [2mvirtax_worker::link[0m[2m:[0m ordering the storage server [3morder[0m[2m=[0mDrop { volume: VolumeName("dsk_0c59587a0969001352c2"), removed: false }
+[2m2026-12-30T02:01:18.847973Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m answered a volume [3mquestion[0m[2m=[0m108 [3mvolume[0m[2m=[0mdsk_0c59587a0969001352c2 [3mlayers[0m[2m=[0m2 [3msegments[0m[2m=[0m3
+[2m2026-12-30T02:01:18.850860Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m answered a volume [3mquestion[0m[2m=[0m109 [3mvolume[0m[2m=[0mdsk_0c59587a0969001352c2 [3mlayers[0m[2m=[0m3 [3msegments[0m[2m=[0m3
+[2m2026-12-30T02:01:18.858880Z[0m [32m INFO[0m [2mvirtax_network::network[0m[2m:[0m an apply took long, and held the network's lock as long: its maps, its routes and addresses, its nft, its connected networks' maps and devices for names [3mtook_us[0m[2m=[0m7423 [3mmaps_us[0m[2m=[0m5815 [3mnetlink_us[0m[2m=[0m93 [3mnft_us[0m[2m=[0m2 [3mconnected_us[0m[2m=[0m1512
+[2m2026-12-30T02:01:18.868824Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m granted a segment [3mquestion[0m[2m=[0m110 [3mlayer[0m[2m=[0mdisk layer lyr_6e2424d58bb99f1db19b [3mon[0m[2m=[0mpool [3mat[0m[2m=[0m671088640
+[2m2026-12-30T02:01:18.880595Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m answered a volume [3mquestion[0m[2m=[0m111 [3mvolume[0m[2m=[0mdsk_0c59587a0969001352c2 [3mlayers[0m[2m=[0m3 [3msegments[0m[2m=[0m4
+[2m2026-12-30T02:01:18.880947Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m answered a volume [3mquestion[0m[2m=[0m112 [3mvolume[0m[2m=[0mdsk_0c59587a0969001352c2 [3mlayers[0m[2m=[0m3 [3msegments[0m[2m=[0m4
+[2m2026-12-30T02:01:18.881047Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m told dropped [3mvolume[0m[2m=[0m"dsk_0c59587a0969001352c2"
+[2m2026-12-30T02:01:18.881860Z[0m [32m INFO[0m [2mvirtax_network::network[0m[2m:[0m an apply took long, and held the network's lock as long: its maps, its routes and addresses, its nft, its connected networks' maps and devices for names [3mtook_us[0m[2m=[0m11540 [3mmaps_us[0m[2m=[0m9436 [3mnetlink_us[0m[2m=[0m591 [3mnft_us[0m[2m=[0m1 [3mconnected_us[0m[2m=[0m1511
+[2m2026-12-30T02:01:18.898584Z[0m [32m INFO[0m [2mvirtax_network::network[0m[2m:[0m an apply took long, and held the network's lock as long: its maps, its routes and addresses, its nft, its connected networks' maps and devices for names [3mtook_us[0m[2m=[0m16499 [3mmaps_us[0m[2m=[0m14776 [3mnetlink_us[0m[2m=[0m69 [3mnft_us[0m[2m=[0m1 [3mconnected_us[0m[2m=[0m1651
+[2m2026-12-30T02:01:18.899764Z[0m [32m INFO[0m [2mvirtax_worker::work[0m[2m:[0m the machine is no longer on this worker [3mid[0m[2m=[0mmch_e82bcb35ddae26215ec6
+[2m2026-12-30T02:01:18.910490Z[0m [32m INFO[0m [2mvirtax_network::network[0m[2m:[0m an apply took long, and held the network's lock as long: its maps, its routes and addresses, its nft, its connected networks' maps and devices for names [3mtook_us[0m[2m=[0m10627 [3mmaps_us[0m[2m=[0m1070 [3mnetlink_us[0m[2m=[0m168 [3mnft_us[0m[2m=[0m6972 [3mconnected_us[0m[2m=[0m2415
+[2m2026-12-30T02:01:18.916279Z[0m [32m INFO[0m [2mvirtax_worker::work[0m[2m:[0m the connections of addresses that left their machine are forgotten; those of an address a machine has again were forgotten as it took it, and are kept here [3maddresses[0m[2m=[0m{10.96.0.3} [3mforgotten[0m[2m=[0m0 [3mkept[0m[2m=[0m{}
+[2m2026-12-30T02:01:25.106221Z[0m [32m INFO[0m [2mvirtax_network::network[0m[2m:[0m an apply took long, and held the network's lock as long: its maps, its routes and addresses, its nft, its connected networks' maps and devices for names [3mtook_us[0m[2m=[0m24235 [3mmaps_us[0m[2m=[0m7911 [3mnetlink_us[0m[2m=[0m327 [3mnft_us[0m[2m=[0m14859 [3mconnected_us[0m[2m=[0m1138
+[2m2026-12-30T02:01:25.110665Z[0m [32m INFO[0m [2mvirtax_worker::work[0m[2m:[0m the connections of addresses that left their machine are forgotten; those of an address a machine has again were forgotten as it took it, and are kept here [3maddresses[0m[2m=[0m{10.96.0.2} [3mforgotten[0m[2m=[0m0 [3mkept[0m[2m=[0m{}
+[2m2026-12-30T02:01:26.216204Z[0m [32m INFO[0m [1mvirtax.machine[0m[1m{[0m[3motel.name[0m[2m=[0m"virtax.machine.start" [3mvirtax.machine.id[0m[2m=[0mmch_0f1310176bf31ab87900 [3mvirtax.raft.position[0m[2m=[0m4549[1m}[0m[2m:[0m [2mvirtax_worker::link[0m[2m:[0m ordering the storage server [3morder[0m[2m=[0mWarm(VolumeName("dsk_ec366f5057f5f6dd8d02"))
+[2m2026-12-30T02:01:26.218005Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m answered a volume [3mquestion[0m[2m=[0m113 [3mvolume[0m[2m=[0mdsk_ec366f5057f5f6dd8d02 [3mlayers[0m[2m=[0m2 [3msegments[0m[2m=[0m2
+[2m2026-12-30T02:01:26.234932Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m told warm [3mvolume[0m[2m=[0m"dsk_ec366f5057f5f6dd8d02" [3mlive[0m[2m=[0m"lyr_e8da01fa2328b8259f9b"
+[2m2026-12-30T02:01:26.242276Z[0m [32m INFO[0m [2mvirtax_network::network[0m[2m:[0m an apply took long, and held the network's lock as long: its maps, its routes and addresses, its nft, its connected networks' maps and devices for names [3mtook_us[0m[2m=[0m26156 [3mmaps_us[0m[2m=[0m11639 [3mnetlink_us[0m[2m=[0m293 [3mnft_us[0m[2m=[0m10048 [3mconnected_us[0m[2m=[0m4174
+[2m2026-12-30T02:01:26.242326Z[0m [32m INFO[0m [2mvirtax_worker::work[0m[2m:[0m every net is routed but one whose tap is not made yet; it is routed once its machine's vmm has made it [3mtap[0m[2m=[0mvirtax-x0efc27a
+[2m2026-12-30T02:01:26.242842Z[0m [32m INFO[0m [2mvirtax_worker::work[0m[2m:[0m a volume first seen here since this worker started or took it over may have open layers the record took out before: they are taken out of its chain, and those it does not have are taken as done [3mvolume[0m[2m=[0mdsk_ec366f5057f5f6dd8d02 [3mlayers[0m[2m=[0m[LayerName("dsk_f13c913e94fbc6cd7ec6.18f5e58e3055188a"), LayerName("dsk_f13c913e94fbc6cd7ec6.18f5e58ebce65809"), LayerName("dsk_f13c913e94fbc6cd7ec6.18f5e58ee40900e2"), LayerName("dsk_f13c913e94fbc6cd7ec6.18f5e58f06fa3da6"), LayerName("dsk_f13c913e94fbc6cd7ec6.18f5e58f2e148c76"), LayerName("dsk_f13c913e94fbc6cd7ec6.18f5e58f4e64b815"), LayerName("dsk_f13c913e94fbc6cd7ec6.18f5e58f730998ef"), LayerName("dsk_f13c913e94fbc6cd7ec6.18f5e58f9257d964"), LayerName("dsk_f13c913e94fbc6cd7ec6.18f5e58fb482613d"), LayerName("dsk_f13c913e94fbc6cd7ec6.18f5e58fd9264687"), LayerName("dsk_f13c913e94fbc6cd7ec6.18f5e58ffd726c40"), LayerName("dsk_f13c913e94fbc6cd7ec6.18f5e5901cdb24c7"), LayerName("dsk_f13c913e94fbc6cd7ec6.18f5e5904543e02d"), LayerName("dsk_f13c913e94fbc6cd7ec6.18f5e5906db470e4"), LayerName("dsk_f13c913e94fbc6cd7ec6.18f5e590980487a0"), LayerName("lyr_6e2424d58bb99f1db19b"), LayerName("lyr_fa9ad96c2c8bda50abca")]
+[2m2026-12-30T02:01:26.242872Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m ordering the storage server [3morder[0m[2m=[0mUnchain { volume: VolumeName("dsk_ec366f5057f5f6dd8d02"), layers: [LayerName("dsk_f13c913e94fbc6cd7ec6.18f5e58e3055188a")] }
+[2m2026-12-30T02:01:26.242884Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m ordering the storage server [3morder[0m[2m=[0mUnchain { volume: VolumeName("dsk_ec366f5057f5f6dd8d02"), layers: [LayerName("dsk_f13c913e94fbc6cd7ec6.18f5e58ebce65809")] }
+[2m2026-12-30T02:01:26.242887Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m ordering the storage server [3morder[0m[2m=[0mUnchain { volume: VolumeName("dsk_ec366f5057f5f6dd8d02"), layers: [LayerName("dsk_f13c913e94fbc6cd7ec6.18f5e58ee40900e2")] }
+[2m2026-12-30T02:01:26.242895Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m ordering the storage server [3morder[0m[2m=[0mUnchain { volume: VolumeName("dsk_ec366f5057f5f6dd8d02"), layers: [LayerName("dsk_f13c913e94fbc6cd7ec6.18f5e58f06fa3da6")] }
+[2m2026-12-30T02:01:26.242898Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m ordering the storage server [3morder[0m[2m=[0mUnchain { volume: VolumeName("dsk_ec366f5057f5f6dd8d02"), layers: [LayerName("dsk_f13c913e94fbc6cd7ec6.18f5e58f2e148c76")] }
+[2m2026-12-30T02:01:26.242901Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m ordering the storage server [3morder[0m[2m=[0mUnchain { volume: VolumeName("dsk_ec366f5057f5f6dd8d02"), layers: [LayerName("dsk_f13c913e94fbc6cd7ec6.18f5e58f4e64b815")] }
+[2m2026-12-30T02:01:26.242904Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m ordering the storage server [3morder[0m[2m=[0mUnchain { volume: VolumeName("dsk_ec366f5057f5f6dd8d02"), layers: [LayerName("dsk_f13c913e94fbc6cd7ec6.18f5e58f730998ef")] }
+[2m2026-12-30T02:01:26.242911Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m ordering the storage server [3morder[0m[2m=[0mUnchain { volume: VolumeName("dsk_ec366f5057f5f6dd8d02"), layers: [LayerName("dsk_f13c913e94fbc6cd7ec6.18f5e58f9257d964")] }
+[2m2026-12-30T02:01:26.242914Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m ordering the storage server [3morder[0m[2m=[0mUnchain { volume: VolumeName("dsk_ec366f5057f5f6dd8d02"), layers: [LayerName("dsk_f13c913e94fbc6cd7ec6.18f5e58fb482613d")] }
+[2m2026-12-30T02:01:26.242933Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m ordering the storage server [3morder[0m[2m=[0mUnchain { volume: VolumeName("dsk_ec366f5057f5f6dd8d02"), layers: [LayerName("dsk_f13c913e94fbc6cd7ec6.18f5e58fd9264687")] }
+[2m2026-12-30T02:01:26.242935Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m ordering the storage server [3morder[0m[2m=[0mUnchain { volume: VolumeName("dsk_ec366f5057f5f6dd8d02"), layers: [LayerName("dsk_f13c913e94fbc6cd7ec6.18f5e58ffd726c40")] }
+[2m2026-12-30T02:01:26.242940Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m ordering the storage server [3morder[0m[2m=[0mUnchain { volume: VolumeName("dsk_ec366f5057f5f6dd8d02"), layers: [LayerName("dsk_f13c913e94fbc6cd7ec6.18f5e5901cdb24c7")] }
+[2m2026-12-30T02:01:26.242942Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m ordering the storage server [3morder[0m[2m=[0mUnchain { volume: VolumeName("dsk_ec366f5057f5f6dd8d02"), layers: [LayerName("dsk_f13c913e94fbc6cd7ec6.18f5e5904543e02d")] }
+[2m2026-12-30T02:01:26.242946Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m ordering the storage server [3morder[0m[2m=[0mUnchain { volume: VolumeName("dsk_ec366f5057f5f6dd8d02"), layers: [LayerName("dsk_f13c913e94fbc6cd7ec6.18f5e5906db470e4")] }
+[2m2026-12-30T02:01:26.242948Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m ordering the storage server [3morder[0m[2m=[0mUnchain { volume: VolumeName("dsk_ec366f5057f5f6dd8d02"), layers: [LayerName("dsk_f13c913e94fbc6cd7ec6.18f5e590980487a0")] }
+[2m2026-12-30T02:01:26.242950Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m ordering the storage server [3morder[0m[2m=[0mUnchain { volume: VolumeName("dsk_ec366f5057f5f6dd8d02"), layers: [LayerName("lyr_6e2424d58bb99f1db19b")] }
+[2m2026-12-30T02:01:26.242954Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m ordering the storage server [3morder[0m[2m=[0mUnchain { volume: VolumeName("dsk_ec366f5057f5f6dd8d02"), layers: [LayerName("lyr_fa9ad96c2c8bda50abca")] }
+[2m2026-12-30T02:01:26.246021Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m told unchained: the empty layers are out of the volume's chain here [3mvolume[0m[2m=[0mdsk_ec366f5057f5f6dd8d02 [3mlayers[0m[2m=[0m{LayerName("dsk_f13c913e94fbc6cd7ec6.18f5e58e3055188a")}
+[2m2026-12-30T02:01:26.246050Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m told unchained: the empty layers are out of the volume's chain here [3mvolume[0m[2m=[0mdsk_ec366f5057f5f6dd8d02 [3mlayers[0m[2m=[0m{LayerName("dsk_f13c913e94fbc6cd7ec6.18f5e58ebce65809")}
+[2m2026-12-30T02:01:26.246054Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m told unchained: the empty layers are out of the volume's chain here [3mvolume[0m[2m=[0mdsk_ec366f5057f5f6dd8d02 [3mlayers[0m[2m=[0m{LayerName("dsk_f13c913e94fbc6cd7ec6.18f5e58ee40900e2")}
+[2m2026-12-30T02:01:26.246057Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m told unchained: the empty layers are out of the volume's chain here [3mvolume[0m[2m=[0mdsk_ec366f5057f5f6dd8d02 [3mlayers[0m[2m=[0m{LayerName("dsk_f13c913e94fbc6cd7ec6.18f5e58f06fa3da6")}
+[2m2026-12-30T02:01:26.246060Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m told unchained: the empty layers are out of the volume's chain here [3mvolume[0m[2m=[0mdsk_ec366f5057f5f6dd8d02 [3mlayers[0m[2m=[0m{LayerName("dsk_f13c913e94fbc6cd7ec6.18f5e58f2e148c76")}
+[2m2026-12-30T02:01:26.246062Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m told unchained: the empty layers are out of the volume's chain here [3mvolume[0m[2m=[0mdsk_ec366f5057f5f6dd8d02 [3mlayers[0m[2m=[0m{LayerName("dsk_f13c913e94fbc6cd7ec6.18f5e58f4e64b815")}
+[2m2026-12-30T02:01:26.246065Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m told unchained: the empty layers are out of the volume's chain here [3mvolume[0m[2m=[0mdsk_ec366f5057f5f6dd8d02 [3mlayers[0m[2m=[0m{LayerName("dsk_f13c913e94fbc6cd7ec6.18f5e58f730998ef")}
+[2m2026-12-30T02:01:26.246068Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m told unchained: the empty layers are out of the volume's chain here [3mvolume[0m[2m=[0mdsk_ec366f5057f5f6dd8d02 [3mlayers[0m[2m=[0m{LayerName("dsk_f13c913e94fbc6cd7ec6.18f5e58f9257d964")}
+[2m2026-12-30T02:01:26.246070Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m told unchained: the empty layers are out of the volume's chain here [3mvolume[0m[2m=[0mdsk_ec366f5057f5f6dd8d02 [3mlayers[0m[2m=[0m{LayerName("dsk_f13c913e94fbc6cd7ec6.18f5e58fb482613d")}
+[2m2026-12-30T02:01:26.246073Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m told unchained: the empty layers are out of the volume's chain here [3mvolume[0m[2m=[0mdsk_ec366f5057f5f6dd8d02 [3mlayers[0m[2m=[0m{LayerName("dsk_f13c913e94fbc6cd7ec6.18f5e58fd9264687")}
+[2m2026-12-30T02:01:26.246076Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m told unchained: the empty layers are out of the volume's chain here [3mvolume[0m[2m=[0mdsk_ec366f5057f5f6dd8d02 [3mlayers[0m[2m=[0m{LayerName("dsk_f13c913e94fbc6cd7ec6.18f5e58ffd726c40")}
+[2m2026-12-30T02:01:26.246078Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m told unchained: the empty layers are out of the volume's chain here [3mvolume[0m[2m=[0mdsk_ec366f5057f5f6dd8d02 [3mlayers[0m[2m=[0m{LayerName("dsk_f13c913e94fbc6cd7ec6.18f5e5901cdb24c7")}
+[2m2026-12-30T02:01:26.246084Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m told unchained: the empty layers are out of the volume's chain here [3mvolume[0m[2m=[0mdsk_ec366f5057f5f6dd8d02 [3mlayers[0m[2m=[0m{LayerName("dsk_f13c913e94fbc6cd7ec6.18f5e5904543e02d")}
+[2m2026-12-30T02:01:26.246088Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m told unchained: the empty layers are out of the volume's chain here [3mvolume[0m[2m=[0mdsk_ec366f5057f5f6dd8d02 [3mlayers[0m[2m=[0m{LayerName("dsk_f13c913e94fbc6cd7ec6.18f5e5906db470e4")}
+[2m2026-12-30T02:01:26.246090Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m told unchained: the empty layers are out of the volume's chain here [3mvolume[0m[2m=[0mdsk_ec366f5057f5f6dd8d02 [3mlayers[0m[2m=[0m{LayerName("dsk_f13c913e94fbc6cd7ec6.18f5e590980487a0")}
+[2m2026-12-30T02:01:26.246093Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m told unchained: the empty layers are out of the volume's chain here [3mvolume[0m[2m=[0mdsk_ec366f5057f5f6dd8d02 [3mlayers[0m[2m=[0m{LayerName("lyr_6e2424d58bb99f1db19b")}
+[2m2026-12-30T02:01:26.246096Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m told unchained: the empty layers are out of the volume's chain here [3mvolume[0m[2m=[0mdsk_ec366f5057f5f6dd8d02 [3mlayers[0m[2m=[0m{LayerName("lyr_fa9ad96c2c8bda50abca")}
+[2m2026-12-30T02:01:26.272633Z[0m [32m INFO[0m [1mvirtax.machine[0m[1m{[0m[3motel.name[0m[2m=[0m"virtax.machine.start" [3mvirtax.machine.id[0m[2m=[0mmch_0f1310176bf31ab87900 [3mvirtax.raft.position[0m[2m=[0m4549[1m}[0m[2m:[0m [2mvirtax_network::network[0m[2m:[0m the tap carries its net [3mtap[0m[2m=[0mvirtax-x0efc27a [3mindex[0m[2m=[0m7 [3mscope[0m[2m=[0mCluster [3maddress[0m[2m=[0m10.96.0.2 [3mmade[0m[2m=[0mtrue [3mmade_us[0m[2m=[0m9025 [3mnetlink_us[0m[2m=[0m4775 [3mattach_us[0m[2m=[0m14257
+[2m2026-12-30T02:01:26.277965Z[0m [32m INFO[0m [1mvirtax.machine[0m[1m{[0m[3motel.name[0m[2m=[0m"virtax.machine.start" [3mvirtax.machine.id[0m[2m=[0mmch_7a501e4cf9dce719019c [3mvirtax.raft.position[0m[2m=[0m4551[1m}[0m[2m:[0m [2mvirtax_worker::link[0m[2m:[0m ordering the storage server [3morder[0m[2m=[0mWarm(VolumeName("dsk_c923a4fdb6fd823c360f"))
+[2m2026-12-30T02:01:26.282136Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m answered a volume [3mquestion[0m[2m=[0m115 [3mvolume[0m[2m=[0mdsk_c923a4fdb6fd823c360f [3mlayers[0m[2m=[0m2 [3msegments[0m[2m=[0m2
+[2m2026-12-30T02:01:26.294363Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m told warm [3mvolume[0m[2m=[0m"dsk_c923a4fdb6fd823c360f" [3mlive[0m[2m=[0m"lyr_db507d3d4f5399201a39"
+[2m2026-12-30T02:01:26.315459Z[0m [32m INFO[0m [2mvirtax_network::network[0m[2m:[0m an apply took long, and held the network's lock as long: its maps, its routes and addresses, its nft, its connected networks' maps and devices for names [3mtook_us[0m[2m=[0m37294 [3mmaps_us[0m[2m=[0m16096 [3mnetlink_us[0m[2m=[0m3296 [3mnft_us[0m[2m=[0m14501 [3mconnected_us[0m[2m=[0m3400
+[2m2026-12-30T02:01:26.315618Z[0m [32m INFO[0m [2mvirtax_worker::work[0m[2m:[0m every net is routed but one whose tap is not made yet; it is routed once its machine's vmm has made it [3mtap[0m[2m=[0mvirtax-xa6deaba
+[2m2026-12-30T02:01:26.317113Z[0m [32m INFO[0m [2mvirtax_worker::work[0m[2m:[0m a volume first seen here since this worker started or took it over may have open layers the record took out before: they are taken out of its chain, and those it does not have are taken as done [3mvolume[0m[2m=[0mdsk_c923a4fdb6fd823c360f [3mlayers[0m[2m=[0m[LayerName("dsk_f13c913e94fbc6cd7ec6.18f5e58e3055188a"), LayerName("dsk_f13c913e94fbc6cd7ec6.18f5e58ebce65809"), LayerName("dsk_f13c913e94fbc6cd7ec6.18f5e58ee40900e2"), LayerName("dsk_f13c913e94fbc6cd7ec6.18f5e58f06fa3da6"), LayerName("dsk_f13c913e94fbc6cd7ec6.18f5e58f2e148c76"), LayerName("dsk_f13c913e94fbc6cd7ec6.18f5e58f4e64b815"), LayerName("dsk_f13c913e94fbc6cd7ec6.18f5e58f730998ef"), LayerName("dsk_f13c913e94fbc6cd7ec6.18f5e58f9257d964"), LayerName("dsk_f13c913e94fbc6cd7ec6.18f5e58fb482613d"), LayerName("dsk_f13c913e94fbc6cd7ec6.18f5e58fd9264687"), LayerName("dsk_f13c913e94fbc6cd7ec6.18f5e58ffd726c40"), LayerName("dsk_f13c913e94fbc6cd7ec6.18f5e5901cdb24c7"), LayerName("dsk_f13c913e94fbc6cd7ec6.18f5e5904543e02d"), LayerName("dsk_f13c913e94fbc6cd7ec6.18f5e5906db470e4"), LayerName("dsk_f13c913e94fbc6cd7ec6.18f5e590980487a0"), LayerName("lyr_6e2424d58bb99f1db19b"), LayerName("lyr_fa9ad96c2c8bda50abca")]
+[2m2026-12-30T02:01:26.317132Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m ordering the storage server [3morder[0m[2m=[0mUnchain { volume: VolumeName("dsk_c923a4fdb6fd823c360f"), layers: [LayerName("dsk_f13c913e94fbc6cd7ec6.18f5e58e3055188a")] }
+[2m2026-12-30T02:01:26.317141Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m ordering the storage server [3morder[0m[2m=[0mUnchain { volume: VolumeName("dsk_c923a4fdb6fd823c360f"), layers: [LayerName("dsk_f13c913e94fbc6cd7ec6.18f5e58ebce65809")] }
+[2m2026-12-30T02:01:26.317145Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m ordering the storage server [3morder[0m[2m=[0mUnchain { volume: VolumeName("dsk_c923a4fdb6fd823c360f"), layers: [LayerName("dsk_f13c913e94fbc6cd7ec6.18f5e58ee40900e2")] }
+[2m2026-12-30T02:01:26.317149Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m ordering the storage server [3morder[0m[2m=[0mUnchain { volume: VolumeName("dsk_c923a4fdb6fd823c360f"), layers: [LayerName("dsk_f13c913e94fbc6cd7ec6.18f5e58f06fa3da6")] }
+[2m2026-12-30T02:01:26.317152Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m ordering the storage server [3morder[0m[2m=[0mUnchain { volume: VolumeName("dsk_c923a4fdb6fd823c360f"), layers: [LayerName("dsk_f13c913e94fbc6cd7ec6.18f5e58f2e148c76")] }
+[2m2026-12-30T02:01:26.317156Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m ordering the storage server [3morder[0m[2m=[0mUnchain { volume: VolumeName("dsk_c923a4fdb6fd823c360f"), layers: [LayerName("dsk_f13c913e94fbc6cd7ec6.18f5e58f4e64b815")] }
+[2m2026-12-30T02:01:26.317160Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m ordering the storage server [3morder[0m[2m=[0mUnchain { volume: VolumeName("dsk_c923a4fdb6fd823c360f"), layers: [LayerName("dsk_f13c913e94fbc6cd7ec6.18f5e58f730998ef")] }
+[2m2026-12-30T02:01:26.317172Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m ordering the storage server [3morder[0m[2m=[0mUnchain { volume: VolumeName("dsk_c923a4fdb6fd823c360f"), layers: [LayerName("dsk_f13c913e94fbc6cd7ec6.18f5e58f9257d964")] }
+[2m2026-12-30T02:01:26.317176Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m ordering the storage server [3morder[0m[2m=[0mUnchain { volume: VolumeName("dsk_c923a4fdb6fd823c360f"), layers: [LayerName("dsk_f13c913e94fbc6cd7ec6.18f5e58fb482613d")] }
+[2m2026-12-30T02:01:26.317180Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m ordering the storage server [3morder[0m[2m=[0mUnchain { volume: VolumeName("dsk_c923a4fdb6fd823c360f"), layers: [LayerName("dsk_f13c913e94fbc6cd7ec6.18f5e58fd9264687")] }
+[2m2026-12-30T02:01:26.317183Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m ordering the storage server [3morder[0m[2m=[0mUnchain { volume: VolumeName("dsk_c923a4fdb6fd823c360f"), layers: [LayerName("dsk_f13c913e94fbc6cd7ec6.18f5e58ffd726c40")] }
+[2m2026-12-30T02:01:26.317187Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m ordering the storage server [3morder[0m[2m=[0mUnchain { volume: VolumeName("dsk_c923a4fdb6fd823c360f"), layers: [LayerName("dsk_f13c913e94fbc6cd7ec6.18f5e5901cdb24c7")] }
+[2m2026-12-30T02:01:26.317189Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m ordering the storage server [3morder[0m[2m=[0mUnchain { volume: VolumeName("dsk_c923a4fdb6fd823c360f"), layers: [LayerName("dsk_f13c913e94fbc6cd7ec6.18f5e5904543e02d")] }
+[2m2026-12-30T02:01:26.317193Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m ordering the storage server [3morder[0m[2m=[0mUnchain { volume: VolumeName("dsk_c923a4fdb6fd823c360f"), layers: [LayerName("dsk_f13c913e94fbc6cd7ec6.18f5e5906db470e4")] }
+[2m2026-12-30T02:01:26.317196Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m ordering the storage server [3morder[0m[2m=[0mUnchain { volume: VolumeName("dsk_c923a4fdb6fd823c360f"), layers: [LayerName("dsk_f13c913e94fbc6cd7ec6.18f5e590980487a0")] }
+[2m2026-12-30T02:01:26.317201Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m ordering the storage server [3morder[0m[2m=[0mUnchain { volume: VolumeName("dsk_c923a4fdb6fd823c360f"), layers: [LayerName("lyr_6e2424d58bb99f1db19b")] }
+[2m2026-12-30T02:01:26.317205Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m ordering the storage server [3morder[0m[2m=[0mUnchain { volume: VolumeName("dsk_c923a4fdb6fd823c360f"), layers: [LayerName("lyr_fa9ad96c2c8bda50abca")] }
+[2m2026-12-30T02:01:26.334558Z[0m [32m INFO[0m [1mvirtax.machine[0m[1m{[0m[3motel.name[0m[2m=[0m"virtax.machine.start" [3mvirtax.machine.id[0m[2m=[0mmch_7a501e4cf9dce719019c [3mvirtax.raft.position[0m[2m=[0m4551[1m}[0m[2m:[0m [2mvirtax_network::network[0m[2m:[0m the tap carries its net [3mtap[0m[2m=[0mvirtax-xa6deaba [3mindex[0m[2m=[0m10 [3mscope[0m[2m=[0mCluster [3maddress[0m[2m=[0m10.96.0.3 [3mmade[0m[2m=[0mtrue [3mmade_us[0m[2m=[0m11281 [3mnetlink_us[0m[2m=[0m3895 [3mattach_us[0m[2m=[0m3770
+[2m2026-12-30T02:01:26.339729Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m told unchained: the empty layers are out of the volume's chain here [3mvolume[0m[2m=[0mdsk_c923a4fdb6fd823c360f [3mlayers[0m[2m=[0m{LayerName("dsk_f13c913e94fbc6cd7ec6.18f5e58e3055188a")}
+[2m2026-12-30T02:01:26.340134Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m told unchained: the empty layers are out of the volume's chain here [3mvolume[0m[2m=[0mdsk_c923a4fdb6fd823c360f [3mlayers[0m[2m=[0m{LayerName("dsk_f13c913e94fbc6cd7ec6.18f5e58ebce65809")}
+[2m2026-12-30T02:01:26.340305Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m told unchained: the empty layers are out of the volume's chain here [3mvolume[0m[2m=[0mdsk_c923a4fdb6fd823c360f [3mlayers[0m[2m=[0m{LayerName("dsk_f13c913e94fbc6cd7ec6.18f5e58ee40900e2")}
+[2m2026-12-30T02:01:26.340423Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m told unchained: the empty layers are out of the volume's chain here [3mvolume[0m[2m=[0mdsk_c923a4fdb6fd823c360f [3mlayers[0m[2m=[0m{LayerName("dsk_f13c913e94fbc6cd7ec6.18f5e58f06fa3da6")}
+[2m2026-12-30T02:01:26.340614Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m told unchained: the empty layers are out of the volume's chain here [3mvolume[0m[2m=[0mdsk_c923a4fdb6fd823c360f [3mlayers[0m[2m=[0m{LayerName("dsk_f13c913e94fbc6cd7ec6.18f5e58f2e148c76")}
+[2m2026-12-30T02:01:26.340711Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m told unchained: the empty layers are out of the volume's chain here [3mvolume[0m[2m=[0mdsk_c923a4fdb6fd823c360f [3mlayers[0m[2m=[0m{LayerName("dsk_f13c913e94fbc6cd7ec6.18f5e58f4e64b815")}
+[2m2026-12-30T02:01:26.340909Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m told unchained: the empty layers are out of the volume's chain here [3mvolume[0m[2m=[0mdsk_c923a4fdb6fd823c360f [3mlayers[0m[2m=[0m{LayerName("dsk_f13c913e94fbc6cd7ec6.18f5e58f730998ef")}
+[2m2026-12-30T02:01:26.340916Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m told unchained: the empty layers are out of the volume's chain here [3mvolume[0m[2m=[0mdsk_c923a4fdb6fd823c360f [3mlayers[0m[2m=[0m{LayerName("dsk_f13c913e94fbc6cd7ec6.18f5e58f9257d964")}
+[2m2026-12-30T02:01:26.340920Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m told unchained: the empty layers are out of the volume's chain here [3mvolume[0m[2m=[0mdsk_c923a4fdb6fd823c360f [3mlayers[0m[2m=[0m{LayerName("dsk_f13c913e94fbc6cd7ec6.18f5e58fb482613d")}
+[2m2026-12-30T02:01:26.340924Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m told unchained: the empty layers are out of the volume's chain here [3mvolume[0m[2m=[0mdsk_c923a4fdb6fd823c360f [3mlayers[0m[2m=[0m{LayerName("dsk_f13c913e94fbc6cd7ec6.18f5e58fd9264687")}
+[2m2026-12-30T02:01:26.340929Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m told unchained: the empty layers are out of the volume's chain here [3mvolume[0m[2m=[0mdsk_c923a4fdb6fd823c360f [3mlayers[0m[2m=[0m{LayerName("dsk_f13c913e94fbc6cd7ec6.18f5e58ffd726c40")}
+[2m2026-12-30T02:01:26.340933Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m told unchained: the empty layers are out of the volume's chain here [3mvolume[0m[2m=[0mdsk_c923a4fdb6fd823c360f [3mlayers[0m[2m=[0m{LayerName("dsk_f13c913e94fbc6cd7ec6.18f5e5901cdb24c7")}
+[2m2026-12-30T02:01:26.340938Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m told unchained: the empty layers are out of the volume's chain here [3mvolume[0m[2m=[0mdsk_c923a4fdb6fd823c360f [3mlayers[0m[2m=[0m{LayerName("dsk_f13c913e94fbc6cd7ec6.18f5e5904543e02d")}
+[2m2026-12-30T02:01:26.340942Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m told unchained: the empty layers are out of the volume's chain here [3mvolume[0m[2m=[0mdsk_c923a4fdb6fd823c360f [3mlayers[0m[2m=[0m{LayerName("dsk_f13c913e94fbc6cd7ec6.18f5e5906db470e4")}
+[2m2026-12-30T02:01:26.340946Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m told unchained: the empty layers are out of the volume's chain here [3mvolume[0m[2m=[0mdsk_c923a4fdb6fd823c360f [3mlayers[0m[2m=[0m{LayerName("dsk_f13c913e94fbc6cd7ec6.18f5e590980487a0")}
+[2m2026-12-30T02:01:26.340950Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m told unchained: the empty layers are out of the volume's chain here [3mvolume[0m[2m=[0mdsk_c923a4fdb6fd823c360f [3mlayers[0m[2m=[0m{LayerName("lyr_6e2424d58bb99f1db19b")}
+[2m2026-12-30T02:01:26.340955Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m told unchained: the empty layers are out of the volume's chain here [3mvolume[0m[2m=[0mdsk_c923a4fdb6fd823c360f [3mlayers[0m[2m=[0m{LayerName("lyr_fa9ad96c2c8bda50abca")}
+[2m2026-12-30T02:01:26.356247Z[0m [32m INFO[0m [1mvirtax.machine[0m[1m{[0m[3motel.name[0m[2m=[0m"virtax.machine.start" [3mvirtax.machine.id[0m[2m=[0mmch_0f1310176bf31ab87900 [3mvirtax.raft.position[0m[2m=[0m4549[1m}[0m[2m:[0m [2mvirtax_worker::work[0m[2m:[0m the machine runs [3mid[0m[2m=[0mmch_0f1310176bf31ab87900
+[2m2026-12-30T02:01:26.360833Z[0m [32m INFO[0m [2mvirtax_worker::work[0m[2m:[0m a spare vmm is started [3msocket[0m[2m=[0m/run/virtax/vmm/vmm.18f5e59c736eb8fd.sock
+[2m2026-12-30T02:01:26.391020Z[0m [32m INFO[0m [1mvirtax.machine.alter[0m[1m{[0m[3motel.name[0m[2m=[0m"virtax.machine.alter" [3mvirtax.machine.id[0m[2m=[0mmch_0f1310176bf31ab87900 [3mvirtax.raft.position[0m[2m=[0m4553[1m}[0m[2m:[0m [2mvirtax_worker::work::alter[0m[2m:[0m the volume is served at its size [3mid[0m[2m=[0mmch_0f1310176bf31ab87900 [3mvolume[0m[2m=[0mdsk_ec366f5057f5f6dd8d02 [3msize[0m[2m=[0m10737418240
+[2m2026-12-30T02:01:26.391034Z[0m [32m INFO[0m [1mvirtax.machine.alter[0m[1m{[0m[3motel.name[0m[2m=[0m"virtax.machine.alter" [3mvirtax.machine.id[0m[2m=[0mmch_0f1310176bf31ab87900 [3mvirtax.raft.position[0m[2m=[0m4553[1m}[0m[2m:[0m [2mvirtax_worker::link[0m[2m:[0m ordering the storage server [3morder[0m[2m=[0mGrow { volume: VolumeName("dsk_ec366f5057f5f6dd8d02"), size: 10737418240 }
+[2m2026-12-30T02:01:26.423543Z[0m [32m INFO[0m [1mvirtax.machine[0m[1m{[0m[3motel.name[0m[2m=[0m"virtax.machine.start" [3mvirtax.machine.id[0m[2m=[0mmch_7a501e4cf9dce719019c [3mvirtax.raft.position[0m[2m=[0m4551[1m}[0m[2m:[0m [2mvirtax_worker::work[0m[2m:[0m the machine runs [3mid[0m[2m=[0mmch_7a501e4cf9dce719019c
+[2m2026-12-30T02:01:26.425547Z[0m [32m INFO[0m [1mvirtax.machine.alter[0m[1m{[0m[3motel.name[0m[2m=[0m"virtax.machine.alter" [3mvirtax.machine.id[0m[2m=[0mmch_7a501e4cf9dce719019c [3mvirtax.raft.position[0m[2m=[0m4553[1m}[0m[2m:[0m [2mvirtax_worker::work::alter[0m[2m:[0m the volume is served at its size [3mid[0m[2m=[0mmch_7a501e4cf9dce719019c [3mvolume[0m[2m=[0mdsk_c923a4fdb6fd823c360f [3msize[0m[2m=[0m10737418240
+[2m2026-12-30T02:01:26.425815Z[0m [32m INFO[0m [1mvirtax.machine.alter[0m[1m{[0m[3motel.name[0m[2m=[0m"virtax.machine.alter" [3mvirtax.machine.id[0m[2m=[0mmch_7a501e4cf9dce719019c [3mvirtax.raft.position[0m[2m=[0m4553[1m}[0m[2m:[0m [2mvirtax_worker::link[0m[2m:[0m ordering the storage server [3morder[0m[2m=[0mGrow { volume: VolumeName("dsk_c923a4fdb6fd823c360f"), size: 10737418240 }
+[2m2026-12-30T02:01:32.308429Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m granted a segment [3mquestion[0m[2m=[0m214 [3mlayer[0m[2m=[0mdisk layer lyr_e8da01fa2328b8259f9b [3mon[0m[2m=[0mpool [3mat[0m[2m=[0m134217728
+[2m2026-12-30T02:01:32.649801Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m granted a segment [3mquestion[0m[2m=[0m221 [3mlayer[0m[2m=[0mdisk layer lyr_db507d3d4f5399201a39 [3mon[0m[2m=[0mpool [3mat[0m[2m=[0m201326592
+[2m2026-12-30T02:01:33.040828Z[0m [32m INFO[0m [2mvirtax_worker::inside[0m[2m:[0m init began what the machine runs [3mmachine[0m[2m=[0mmch_0f1310176bf31ab87900 [3mbegan[0m[2m=[0m"mch_0f1310176bf31ab87900" [3mtries[0m[2m=[0m1 [3mtook_ms[0m[2m=[0m6683
+[2m2026-12-30T02:01:33.224926Z[0m [32m INFO[0m [1mvirtax.machine.capture[0m[1m{[0m[3motel.name[0m[2m=[0m"virtax.machine.capture" [3mvirtax.machine.id[0m[2m=[0mmch_0f1310176bf31ab87900 [3mvirtax.point.id[0m[2m=[0mpnt_d7015b7b2b70d3a17146 [3mvirtax.raft.position[0m[2m=[0m4592[1m}[0m[2m:[0m [2mvirtax_worker::services::hooks[0m[2m:[0m the guest services were told [3mmachine[0m[2m=[0mmch_0f1310176bf31ab87900 [3mmoment[0m[2m=[0m"HOOK_BEFORE_CAPTURE" [3manswered[0m[2m=[0m[]
+[2m2026-12-30T02:01:33.234603Z[0m [32m INFO[0m [1mvirtax.machine.capture[0m[1m{[0m[3motel.name[0m[2m=[0m"virtax.machine.capture" [3mvirtax.machine.id[0m[2m=[0mmch_0f1310176bf31ab87900 [3mvirtax.point.id[0m[2m=[0mpnt_d7015b7b2b70d3a17146 [3mvirtax.raft.position[0m[2m=[0m4592[1m}[0m[2m:[0m [2mvirtax_worker::link[0m[2m:[0m ordering the storage server [3morder[0m[2m=[0mFreeze { volume: VolumeName("dsk_ec366f5057f5f6dd8d02"), live: LayerName("dsk_ec366f5057f5f6dd8d02.18f5e59e0ed2707b"), if_written: true }
+[2m2026-12-30T02:01:33.238271Z[0m [32m INFO[0m [1mvirtax.machine.capture[0m[1m{[0m[3motel.name[0m[2m=[0m"virtax.machine.capture" [3mvirtax.machine.id[0m[2m=[0mmch_0f1310176bf31ab87900 [3mvirtax.point.id[0m[2m=[0mpnt_d7015b7b2b70d3a17146 [3mvirtax.raft.position[0m[2m=[0m4592[1m}[0m[2m:[0m [2mvirtax_worker::work[0m[2m:[0m the disks of a machine held still are frozen, those not written since kept as they are [3mid[0m[2m=[0mmch_0f1310176bf31ab87900 [3mdisks[0m[2m=[0m1 [3mkept[0m[2m=[0m0 [3mtenth[0m[2m=[0mtrue [3mfrozen_us[0m[2m=[0m3201
+[2m2026-12-30T02:01:33.243125Z[0m [32m INFO[0m [1mvirtax.machine.capture[0m[1m{[0m[3motel.name[0m[2m=[0m"virtax.machine.capture" [3mvirtax.machine.id[0m[2m=[0mmch_0f1310176bf31ab87900 [3mvirtax.point.id[0m[2m=[0mpnt_d7015b7b2b70d3a17146 [3mvirtax.raft.position[0m[2m=[0m4592[1m}[0m[2m:[0m [2mvirtax_worker::link[0m[2m:[0m ordering the storage server [3morder[0m[2m=[0mSave(MemoryLayerName("mch_0f1310176bf31ab87900.18f5e59c6ea775c4"))
+[2m2026-12-30T02:01:33.249317Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m answered a layer of memory [3mquestion[0m[2m=[0m233 [3mlayer[0m[2m=[0mmch_0f1310176bf31ab87900.18f5e59c6ea775c4 [3msegments[0m[2m=[0m0
+[2m2026-12-30T02:01:33.252211Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m granted a segment [3mquestion[0m[2m=[0m231 [3mlayer[0m[2m=[0mdisk layer lyr_e8da01fa2328b8259f9b [3mon[0m[2m=[0mpool [3mat[0m[2m=[0m268435456
+[2m2026-12-30T02:01:33.270558Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m granted a segment [3mquestion[0m[2m=[0m234 [3mlayer[0m[2m=[0mmemory layer mch_0f1310176bf31ab87900.18f5e59c6ea775c4 [3mon[0m[2m=[0mpool [3mat[0m[2m=[0m335544320
+[2m2026-12-30T02:01:33.274475Z[0m [32m INFO[0m [1mvirtax.machine.capture[0m[1m{[0m[3motel.name[0m[2m=[0m"virtax.machine.capture" [3mvirtax.machine.id[0m[2m=[0mmch_0f1310176bf31ab87900 [3mvirtax.point.id[0m[2m=[0mpnt_d7015b7b2b70d3a17146 [3mvirtax.raft.position[0m[2m=[0m4592[1m}[0m[2m:[0m [2mvirtax_worker::link[0m[2m:[0m ordering the storage server to keep a point's state [3mpoint[0m[2m=[0mpnt_d7015b7b2b70d3a17146 [3mbytes[0m[2m=[0m32848 [3massets[0m[2m=[0mSome("8519bde057fb669ce07ea08ec522f62ebe8f5d1c00033f96f97e16c7079adf02")
+[2m2026-12-30T02:01:33.274538Z[0m [32m INFO[0m [2mvirtax_worker::work[0m[2m:[0m captured [3mpoint[0m[2m=[0mpnt_d7015b7b2b70d3a17146 [3mmachine[0m[2m=[0mmch_0f1310176bf31ab87900
+[2m2026-12-30T02:01:33.279165Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m answered a point's state [3mquestion[0m[2m=[0m235 [3mpoint[0m[2m=[0mpnt_d7015b7b2b70d3a17146 [3msegments[0m[2m=[0m0
+[2m2026-12-30T02:01:33.303476Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m granted a segment [3mquestion[0m[2m=[0m236 [3mlayer[0m[2m=[0mmemory layer mch_0f1310176bf31ab87900.18f5e59c6ea775c4 [3mon[0m[2m=[0mpool [3mat[0m[2m=[0m402653184
+[2m2026-12-30T02:01:33.537652Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m granted a segment [3mquestion[0m[2m=[0m241 [3mlayer[0m[2m=[0mthe state of point pnt_d7015b7b2b70d3a17146 [3mon[0m[2m=[0mpool [3mat[0m[2m=[0m469762048
+[2m2026-12-30T02:01:33.766983Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m answered a point's state [3mquestion[0m[2m=[0m245 [3mpoint[0m[2m=[0mpnt_d7015b7b2b70d3a17146 [3msegments[0m[2m=[0m1
+[2m2026-12-30T02:01:33.773332Z[0m [32m INFO[0m [2mvirtax_worker::inside[0m[2m:[0m init began what the machine runs [3mmachine[0m[2m=[0mmch_7a501e4cf9dce719019c [3mbegan[0m[2m=[0m"mch_7a501e4cf9dce719019c" [3mtries[0m[2m=[0m1 [3mtook_ms[0m[2m=[0m7349
+[2m2026-12-30T02:01:33.806161Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m answered a layer of memory [3mquestion[0m[2m=[0m247 [3mlayer[0m[2m=[0mmch_0f1310176bf31ab87900.18f5e59c6ea775c4 [3msegments[0m[2m=[0m2
+[2m2026-12-30T02:01:34.629746Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m granted a segment [3mquestion[0m[2m=[0m261 [3mlayer[0m[2m=[0mdisk layer dsk_ec366f5057f5f6dd8d02.18f5e59e0ed2707b [3mon[0m[2m=[0mpool [3mat[0m[2m=[0m536870912
+[2m2026-12-30T02:01:35.875572Z[0m [32m INFO[0m [2mvirtax_worker::work[0m[2m:[0m the machine's command ended, and the machine goes off after it [3mmachine[0m[2m=[0mmch_0f1310176bf31ab87900 [3mnumber[0m[2m=[0m1 [3mhow[0m[2m=[0mSignal("SEGV")
+[2m2026-12-30T02:01:35.967780Z[0m [32m INFO[0m [1mvirtax.machine.capture[0m[1m{[0m[3motel.name[0m[2m=[0m"virtax.machine.capture" [3mvirtax.machine.id[0m[2m=[0mmch_0f1310176bf31ab87900 [3mvirtax.point.id[0m[2m=[0mpnt_51fde82c55b37e13b465 [3mvirtax.raft.position[0m[2m=[0m4604[1m}[0m[2m:[0m [2mvirtax_worker::services::hooks[0m[2m:[0m the guest services were told [3mmachine[0m[2m=[0mmch_0f1310176bf31ab87900 [3mmoment[0m[2m=[0m"HOOK_BEFORE_CAPTURE" [3manswered[0m[2m=[0m[]
+[2m2026-12-30T02:01:35.975849Z[0m [32m INFO[0m [1mvirtax.machine.capture[0m[1m{[0m[3motel.name[0m[2m=[0m"virtax.machine.capture" [3mvirtax.machine.id[0m[2m=[0mmch_0f1310176bf31ab87900 [3mvirtax.point.id[0m[2m=[0mpnt_51fde82c55b37e13b465 [3mvirtax.raft.position[0m[2m=[0m4604[1m}[0m[2m:[0m [2mvirtax_worker::link[0m[2m:[0m ordering the storage server [3morder[0m[2m=[0mFreeze { volume: VolumeName("dsk_ec366f5057f5f6dd8d02"), live: LayerName("dsk_ec366f5057f5f6dd8d02.18f5e59ead331724"), if_written: true }
+[2m2026-12-30T02:01:35.978991Z[0m [32m INFO[0m [1mvirtax.machine.capture[0m[1m{[0m[3motel.name[0m[2m=[0m"virtax.machine.capture" [3mvirtax.machine.id[0m[2m=[0mmch_0f1310176bf31ab87900 [3mvirtax.point.id[0m[2m=[0mpnt_51fde82c55b37e13b465 [3mvirtax.raft.position[0m[2m=[0m4604[1m}[0m[2m:[0m [2mvirtax_worker::work[0m[2m:[0m the disks of a machine held still are frozen, those not written since kept as they are [3mid[0m[2m=[0mmch_0f1310176bf31ab87900 [3mdisks[0m[2m=[0m1 [3mkept[0m[2m=[0m0 [3mtenth[0m[2m=[0mtrue [3mfrozen_us[0m[2m=[0m2756
+[2m2026-12-30T02:01:35.984710Z[0m [32m INFO[0m [1mvirtax.machine.capture[0m[1m{[0m[3motel.name[0m[2m=[0m"virtax.machine.capture" [3mvirtax.machine.id[0m[2m=[0mmch_0f1310176bf31ab87900 [3mvirtax.point.id[0m[2m=[0mpnt_51fde82c55b37e13b465 [3mvirtax.raft.position[0m[2m=[0m4604[1m}[0m[2m:[0m [2mvirtax_worker::link[0m[2m:[0m ordering the storage server [3morder[0m[2m=[0mSave(MemoryLayerName("mch_0f1310176bf31ab87900.18f5e59e0f40ca44"))
+[2m2026-12-30T02:01:35.990611Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m answered a layer of memory [3mquestion[0m[2m=[0m285 [3mlayer[0m[2m=[0mmch_0f1310176bf31ab87900.18f5e59e0f40ca44 [3msegments[0m[2m=[0m0
+[2m2026-12-30T02:01:36.015631Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m granted a segment [3mquestion[0m[2m=[0m284 [3mlayer[0m[2m=[0mdisk layer dsk_ec366f5057f5f6dd8d02.18f5e59e0ed2707b [3mon[0m[2m=[0mpool [3mat[0m[2m=[0m603979776
+[2m2026-12-30T02:01:36.028656Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m granted a segment [3mquestion[0m[2m=[0m286 [3mlayer[0m[2m=[0mmemory layer mch_0f1310176bf31ab87900.18f5e59e0f40ca44 [3mon[0m[2m=[0mpool [3mat[0m[2m=[0m671088640
+[2m2026-12-30T02:01:36.072145Z[0m [32m INFO[0m [1mvirtax.machine.capture[0m[1m{[0m[3motel.name[0m[2m=[0m"virtax.machine.capture" [3mvirtax.machine.id[0m[2m=[0mmch_0f1310176bf31ab87900 [3mvirtax.point.id[0m[2m=[0mpnt_51fde82c55b37e13b465 [3mvirtax.raft.position[0m[2m=[0m4604[1m}[0m[2m:[0m [2mvirtax_worker::link[0m[2m:[0m ordering the storage server to keep a point's state [3mpoint[0m[2m=[0mpnt_51fde82c55b37e13b465 [3mbytes[0m[2m=[0m32843 [3massets[0m[2m=[0mSome("8519bde057fb669ce07ea08ec522f62ebe8f5d1c00033f96f97e16c7079adf02")
+[2m2026-12-30T02:01:36.081002Z[0m [32m INFO[0m [2mvirtax_worker::work[0m[2m:[0m captured [3mpoint[0m[2m=[0mpnt_51fde82c55b37e13b465 [3mmachine[0m[2m=[0mmch_0f1310176bf31ab87900
+[2m2026-12-30T02:01:36.083867Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m answered a point's state [3mquestion[0m[2m=[0m288 [3mpoint[0m[2m=[0mpnt_51fde82c55b37e13b465 [3msegments[0m[2m=[0m0
+[2m2026-12-30T02:01:36.151332Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m granted a segment [3mquestion[0m[2m=[0m289 [3mlayer[0m[2m=[0mthe state of point pnt_51fde82c55b37e13b465 [3mon[0m[2m=[0mpool [3mat[0m[2m=[0m738197504
+[2m2026-12-30T02:01:36.186560Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m answered a layer of memory [3mquestion[0m[2m=[0m292 [3mlayer[0m[2m=[0mmch_0f1310176bf31ab87900.18f5e59e0f40ca44 [3msegments[0m[2m=[0m1
+[2m2026-12-30T02:01:36.245556Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m answered a point's state [3mquestion[0m[2m=[0m294 [3mpoint[0m[2m=[0mpnt_51fde82c55b37e13b465 [3msegments[0m[2m=[0m1
+[2m2026-12-30T02:01:36.249372Z[0m [32m INFO[0m [2mvirtax_worker::vmm[0m[2m:[0m a vmm ended [3mended[0m[2m=[0mOk(ExitStatus(unix_wait_status(0)))
+[2m2026-12-30T02:01:36.265086Z[0m [32m INFO[0m [1mvirtax.machine[0m[1m{[0m[3motel.name[0m[2m=[0m"virtax.machine.stop" [3mvirtax.machine.id[0m[2m=[0mmch_0f1310176bf31ab87900 [3mvirtax.raft.position[0m[2m=[0m4609[1m}[0m[2m:[0m [2mvirtax_worker::vmm[0m[2m:[0m a vmm is ended [3mpid[0m[2m=[0m1254 [3msocket[0m[2m=[0m/run/virtax/vmm/vmm.18f5e5994cacedcd.sock
+[2m2026-12-30T02:01:36.265959Z[0m [32m INFO[0m [1mvirtax.machine[0m[1m{[0m[3motel.name[0m[2m=[0m"virtax.machine.stop" [3mvirtax.machine.id[0m[2m=[0mmch_0f1310176bf31ab87900 [3mvirtax.raft.position[0m[2m=[0m4609[1m}[0m[2m:[0m [2mvirtax_worker::work[0m[2m:[0m a region is given up [3mid[0m[2m=[0mmch_0f1310176bf31ab87900 [3mregion[0m[2m=[0mregion-2 [3moutcome[0m[2m=[0mDone
+[2m2026-12-30T02:01:36.270266Z[0m [32m INFO[0m [2mvirtax_worker::work[0m[2m:[0m a layer of memory only a region given up here had is given up with it [3mlayer[0m[2m=[0mmch_0f1310176bf31ab87900.18f5e59c6ea775c4
+[2m2026-12-30T02:01:36.271560Z[0m [32m INFO[0m [2mvirtax_worker::work[0m[2m:[0m a layer of memory only a region given up here had is given up with it [3mlayer[0m[2m=[0mmch_0f1310176bf31ab87900.18f5e59e0f40ca44
+[2m2026-12-30T02:01:36.271736Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m ordering the storage server [3morder[0m[2m=[0mForget([Memory(MemoryLayerName("mch_0f1310176bf31ab87900.18f5e59c6ea775c4")), Memory(MemoryLayerName("mch_0f1310176bf31ab87900.18f5e59e0f40ca44"))])
+[2m2026-12-30T02:01:36.295606Z[0m [32m INFO[0m [1mvirtax.machine[0m[1m{[0m[3motel.name[0m[2m=[0m"virtax.machine.stop" [3mvirtax.machine.id[0m[2m=[0mmch_0f1310176bf31ab87900 [3mvirtax.raft.position[0m[2m=[0m4609[1m}[0m[2m:[0m [2mvirtax_network::network[0m[2m:[0m the tap is gone [3mtap[0m[2m=[0mvirtax-x0efc27a
+[2m2026-12-30T02:01:36.308331Z[0m [32m INFO[0m [2mvirtax_network::network[0m[2m:[0m an apply took long, and held the network's lock as long: its maps, its routes and addresses, its nft, its connected networks' maps and devices for names [3mtook_us[0m[2m=[0m12033 [3mmaps_us[0m[2m=[0m10508 [3mnetlink_us[0m[2m=[0m74 [3mnft_us[0m[2m=[0m1 [3mconnected_us[0m[2m=[0m1448
+[2m2026-12-30T02:01:36.308371Z[0m [32m INFO[0m [2mvirtax_worker::work[0m[2m:[0m every net is routed but one whose tap is not made yet; it is routed once its machine's vmm has made it [3mtap[0m[2m=[0mvirtax-x0efc27a
+[2m2026-12-30T02:01:36.310102Z[0m [32m INFO[0m [1mvirtax.machine[0m[1m{[0m[3motel.name[0m[2m=[0m"virtax.machine.stop" [3mvirtax.machine.id[0m[2m=[0mmch_0f1310176bf31ab87900 [3mvirtax.raft.position[0m[2m=[0m4609[1m}[0m[2m:[0m [2mvirtax_worker::link[0m[2m:[0m ordering the storage server [3morder[0m[2m=[0mDrop { volume: VolumeName("dsk_ec366f5057f5f6dd8d02"), removed: false }
+[2m2026-12-30T02:01:36.310991Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m answered a volume [3mquestion[0m[2m=[0m296 [3mvolume[0m[2m=[0mdsk_ec366f5057f5f6dd8d02 [3mlayers[0m[2m=[0m4 [3msegments[0m[2m=[0m6
+[2m2026-12-30T02:01:36.312917Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m answered a volume [3mquestion[0m[2m=[0m297 [3mvolume[0m[2m=[0mdsk_ec366f5057f5f6dd8d02 [3mlayers[0m[2m=[0m4 [3msegments[0m[2m=[0m6
+[2m2026-12-30T02:01:36.315124Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m answered a volume [3mquestion[0m[2m=[0m298 [3mvolume[0m[2m=[0mdsk_ec366f5057f5f6dd8d02 [3mlayers[0m[2m=[0m4 [3msegments[0m[2m=[0m6
+[2m2026-12-30T02:01:36.319053Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m answered a volume [3mquestion[0m[2m=[0m299 [3mvolume[0m[2m=[0mdsk_ec366f5057f5f6dd8d02 [3mlayers[0m[2m=[0m4 [3msegments[0m[2m=[0m6
+[2m2026-12-30T02:01:36.319798Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m told dropped [3mvolume[0m[2m=[0m"dsk_ec366f5057f5f6dd8d02"
+[2m2026-12-30T02:01:36.337497Z[0m [32m INFO[0m [2mvirtax_network::network[0m[2m:[0m an apply took long, and held the network's lock as long: its maps, its routes and addresses, its nft, its connected networks' maps and devices for names [3mtook_us[0m[2m=[0m27993 [3mmaps_us[0m[2m=[0m17322 [3mnetlink_us[0m[2m=[0m3140 [3mnft_us[0m[2m=[0m3 [3mconnected_us[0m[2m=[0m7527
+[2m2026-12-30T02:01:36.338006Z[0m [32m INFO[0m [2mvirtax_worker::work[0m[2m:[0m the machine is no longer on this worker [3mid[0m[2m=[0mmch_0f1310176bf31ab87900
+[2m2026-12-30T02:01:36.373700Z[0m [32m INFO[0m [2mvirtax_network::network[0m[2m:[0m an apply took long, and held the network's lock as long: its maps, its routes and addresses, its nft, its connected networks' maps and devices for names [3mtook_us[0m[2m=[0m35457 [3mmaps_us[0m[2m=[0m5729 [3mnetlink_us[0m[2m=[0m203 [3mnft_us[0m[2m=[0m26339 [3mconnected_us[0m[2m=[0m3184
+[2m2026-12-30T02:01:36.387112Z[0m [32m INFO[0m [2mvirtax_worker::work[0m[2m:[0m the connections of addresses that left their machine are forgotten; those of an address a machine has again were forgotten as it took it, and are kept here [3maddresses[0m[2m=[0m{10.96.0.2} [3mforgotten[0m[2m=[0m0 [3mkept[0m[2m=[0m{}
+[2m2026-12-30T02:01:41.387790Z[0m [32m INFO[0m [2mvirtax_worker::work[0m[2m:[0m the packet programs dropped packets since the last look [3mdrops[0m[2m=[0mnot-ipv4=14
+[2m2026-12-30T02:01:46.844028Z[0m [32m INFO[0m [2mvirtax_worker::work[0m[2m:[0m the packet programs dropped packets since the last look [3mdrops[0m[2m=[0mnot-ipv4=1
+[2m2026-12-30T02:01:51.853058Z[0m [32m INFO[0m [2mvirtax_network::network[0m[2m:[0m an apply took long, and held the network's lock as long: its maps, its routes and addresses, its nft, its connected networks' maps and devices for names [3mtook_us[0m[2m=[0m5600 [3mmaps_us[0m[2m=[0m1704 [3mnetlink_us[0m[2m=[0m78 [3mnft_us[0m[2m=[0m1 [3mconnected_us[0m[2m=[0m3815
+[2m2026-12-30T02:02:06.881577Z[0m [32m INFO[0m [2mvirtax_worker::work[0m[2m:[0m the packet programs dropped packets since the last look [3mdrops[0m[2m=[0mnot-ipv4=1
+[2m2026-12-30T02:02:11.886715Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m ordering the storage server [3morder[0m[2m=[0mLocal
+[2m2026-12-30T02:02:11.887835Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m told the layers kept locally [3mlayers[0m[2m=[0m2
+[2m2026-12-30T02:02:26.325919Z[0m [32m INFO[0m [2mvirtax_program[0m[2m:[0m a watched socket's option is set [3moption[0m[2m=[0m"TCP_DELACK_MAX_US" [3mend[0m[2m=[0mTaken [3masked[0m[2m=[0m2000 [3mtook[0m[2m=[0mSome(2000)
+[2m2026-12-30T02:02:26.325984Z[0m [32m INFO[0m [2mvirtax_program[0m[2m:[0m a watched socket's option is set [3moption[0m[2m=[0m"SO_KEEPALIVE" [3mend[0m[2m=[0mTaken [3masked[0m[2m=[0m1 [3mtook[0m[2m=[0mSome(1)
+[2m2026-12-30T02:02:26.325991Z[0m [32m INFO[0m [2mvirtax_program[0m[2m:[0m a watched socket's option is set [3moption[0m[2m=[0m"TCP_KEEPIDLE" [3mend[0m[2m=[0mTaken [3masked[0m[2m=[0m60 [3mtook[0m[2m=[0mSome(60)
+[2m2026-12-30T02:02:26.325995Z[0m [32m INFO[0m [2mvirtax_program[0m[2m:[0m a watched socket's option is set [3moption[0m[2m=[0m"TCP_KEEPINTVL" [3mend[0m[2m=[0mTaken [3masked[0m[2m=[0m10 [3mtook[0m[2m=[0mSome(10)
+[2m2026-12-30T02:02:26.325999Z[0m [32m INFO[0m [2mvirtax_program[0m[2m:[0m a watched socket's option is set [3moption[0m[2m=[0m"TCP_KEEPCNT" [3mend[0m[2m=[0mTaken [3masked[0m[2m=[0m6 [3mtook[0m[2m=[0mSome(6)
+[2m2026-12-30T02:02:26.326003Z[0m [32m INFO[0m [2mvirtax_program[0m[2m:[0m a watched socket's receive buffer, as its listener gave it [3moption[0m[2m=[0m"SO_RCVBUF" [3mend[0m[2m=[0mTaken [3mwanted[0m[2m=[0m67108864 [3mtook[0m[2m=[0mSome(67108864)
+
+  64.61 the queues on worker-0:
+
+ 484.65 6 of 12 connections open, from own, shared
+the machines did not open their connections

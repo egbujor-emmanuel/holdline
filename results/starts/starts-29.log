@@ -1,0 +1,74 @@
+on Intel(R) Xeon(R) 6973P-C, Linux 7.0.0-1020-azure
+  23.20 the cluster says worker-0 is dead
+ 141.41 the cluster says worker-0 is dead
+ 185.49 the cluster says worker-0 is dead
+ 233.61 the cluster says worker-0 is dead
+ 277.56 the cluster says worker-0 is dead
+ 335.71 the cluster says worker-0 is dead
+ 380.90 the cluster says worker-0 is dead
+ 428.98 the cluster says worker-0 is dead
+ 472.88 the cluster says worker-0 is dead
+ 520.00 the cluster says worker-0 is dead
+ 565.00 the cluster says worker-0 is dead
+ 613.28 the cluster says worker-0 is dead
+ 657.32 the cluster says worker-0 is dead
+ 706.40 the cluster says worker-0 is dead
+ 745.37 round 15: tried {'kept': 8, 'plain': 15, 'points': 7}, bad {}, 348 points by hand
+ 750.46 the cluster says worker-0 is dead
+ 799.49 the cluster says worker-0 is dead
+ 844.57 the cluster says worker-0 is dead
+ 903.59 the cluster says worker-0 is dead
+ 948.69 the cluster says worker-0 is dead
+1017.89 the cluster says worker-0 is dead
+1063.88 the cluster says worker-0 is dead
+1112.02 the cluster says worker-0 is dead
+1157.14 the cluster says worker-0 is dead
+1206.16 the cluster says worker-0 is dead
+1251.23 the cluster says worker-0 is dead
+1299.32 the cluster says worker-0 is dead
+1344.41 the cluster says worker-0 is dead
+1393.52 the cluster says worker-0 is dead
+1438.64 the cluster says worker-0 is dead
+1486.38 round 30: tried {'kept': 15, 'plain': 30, 'points': 15}, bad {}, 596 points by hand
+1487.71 the cluster says worker-0 is dead
+1532.76 the cluster says worker-0 is dead
+1581.69 the cluster says worker-0 is dead
+1626.86 the cluster says worker-0 is dead
+1675.93 the cluster says worker-0 is dead
+1720.90 the cluster says worker-0 is dead
+1771.17 the cluster says worker-0 is dead
+1817.14 the cluster says worker-0 is dead
+1866.17 the cluster says worker-0 is dead
+1911.39 the cluster says worker-0 is dead
+1961.28 the cluster says worker-0 is dead
+2007.37 the cluster says worker-0 is dead
+2086.67 the cluster says worker-0 is dead
+2133.66 the cluster says worker-0 is dead
+2182.79 the cluster says worker-0 is dead
+2226.03 round 45: tried {'kept': 23, 'plain': 45, 'points': 22}, bad {}, 831 points by hand
+2227.76 the cluster says worker-0 is dead
+2276.97 the cluster says worker-0 is dead
+2323.03 the cluster says worker-0 is dead
+2373.14 the cluster says worker-0 is dead
+2419.11 the cluster says worker-0 is dead
+2469.20 the cluster says worker-0 is dead
+2514.20 the cluster says worker-0 is dead
+2563.30 the cluster says worker-0 is dead
+2608.45 the cluster says worker-0 is dead
+2658.55 the cluster says worker-0 is dead
+2704.62 the cluster says worker-0 is dead
+2754.80 the cluster says worker-0 is dead
+2800.83 the cluster says worker-0 is dead
+2850.80 the cluster says worker-0 is dead
+2895.85 the cluster says worker-0 is dead
+2941.62 round 60: tried {'kept': 30, 'plain': 60, 'points': 30}, bad {}, 1001 points by hand
+2944.97 the cluster says worker-0 is dead
+2980.03 the cluster says worker-0 is dead
+3028.09 the cluster says worker-0 is dead
+3072.28 the cluster says worker-0 is dead
+3122.34 the cluster says worker-0 is dead
+3167.28 the cluster says worker-0 is dead
+3215.56 the cluster says worker-0 is dead
+3261.50 the cluster says worker-0 is dead
+3311.61 the cluster says worker-0 is dead
+3334.24 STARTS PASSED: tried {'kept': 34, 'plain': 68, 'points': 34}, bad {}, 1091 points by hand

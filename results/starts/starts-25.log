@@ -1,0 +1,194 @@
+on Intel(R) Xeon(R) 6973P-C, Linux 7.0.0-1020-azure
+  15.23 the cluster says worker-0 is dead
+ 103.39 the cluster says worker-0 is dead
+ 146.42 the cluster says worker-0 is dead
+ 193.63 the cluster says worker-0 is dead
+ 237.69 the cluster says worker-0 is dead
+ 284.65 the cluster says worker-0 is dead
+ 327.71 the cluster says worker-0 is dead
+ 404.98 the cluster says worker-0 is dead
+ 448.87 the cluster says worker-0 is dead
+ 496.10 the cluster says worker-0 is dead
+ 539.12 the cluster says worker-0 is dead
+ 587.12 the cluster says worker-0 is dead
+ 631.38 the cluster says worker-0 is dead
+ 689.45 the cluster says worker-0 is dead
+ 727.23 round 15: tried {'kept': 8, 'plain': 15, 'points': 7}, bad {}, 370 points by hand
+ 733.36 the cluster says worker-0 is dead
+ 780.54 the cluster says worker-0 is dead
+ 824.66 the cluster says worker-0 is dead
+ 882.79 the cluster says worker-0 is dead
+ 917.75 the cluster says worker-0 is dead
+ 994.89 the cluster says worker-0 is dead
+1039.93 the cluster says worker-0 is dead
+1097.11 the cluster says worker-0 is dead
+1141.10 the cluster says worker-0 is dead
+1208.33 the cluster says worker-0 is dead
+1243.32 the cluster says worker-0 is dead
+1291.36 the cluster says worker-0 is dead
+1335.36 the cluster says worker-0 is dead
+1394.47 the cluster says worker-0 is dead
+1439.50 the cluster says worker-0 is dead
+1506.04 round 30: tried {'kept': 15, 'plain': 30, 'points': 15}, bad {}, 765 points by hand
+1516.82 the cluster says worker-0 is dead
+1551.75 the cluster says worker-0 is dead
+1674.00 BAD points-32-0 (mch_0d2e579adbe19ed3fd49): running, not open, 0 connections were open; its console:
+06:10:03 
+06:10:04 
+06:10:05 
+06:10:06 
+06:10:07 
+06:10:08 
+06:10:09 
+
+1674.94 virtax on worker-0:
+[2m2026-12-30T06:11:33.485465Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m answered a layer of memory [3mquestion[0m[2m=[0m3039 [3mlayer[0m[2m=[0mmch_0d2e579adbe19ed3fd49.18f5f3428014bed9 [3msegments[0m[2m=[0m1
+[2m2026-12-30T06:11:33.638165Z[0m [32m INFO[0m [1mvirtax.machine.capture[0m[1m{[0m[3motel.name[0m[2m=[0m"virtax.machine.capture" [3mvirtax.machine.id[0m[2m=[0mmch_0d2e579adbe19ed3fd49 [3mvirtax.point.id[0m[2m=[0mpnt_933a0f293e8ce590d860 [3mvirtax.raft.position[0m[2m=[0m18260[1m}[0m[2m:[0m [2mvirtax_worker::services::hooks[0m[2m:[0m the guest services were told [3mm
+[2m2026-12-30T06:11:33.644386Z[0m [32m INFO[0m [1mvirtax.machine.capture[0m[1m{[0m[3motel.name[0m[2m=[0m"virtax.machine.capture" [3mvirtax.machine.id[0m[2m=[0mmch_0d2e579adbe19ed3fd49 [3mvirtax.point.id[0m[2m=[0mpnt_933a0f293e8ce590d860 [3mvirtax.raft.position[0m[2m=[0m18260[1m}[0m[2m:[0m [2mvirtax_worker::link[0m[2m:[0m ordering the storage server [3morder[0m[2m
+[2m2026-12-30T06:11:33.646130Z[0m [32m INFO[0m [1mvirtax.machine.capture[0m[1m{[0m[3motel.name[0m[2m=[0m"virtax.machine.capture" [3mvirtax.machine.id[0m[2m=[0mmch_0d2e579adbe19ed3fd49 [3mvirtax.point.id[0m[2m=[0mpnt_933a0f293e8ce590d860 [3mvirtax.raft.position[0m[2m=[0m18260[1m}[0m[2m:[0m [2mvirtax_worker::work[0m[2m:[0m the disks of a machine held still are frozen,
+[2m2026-12-30T06:11:33.656632Z[0m [32m INFO[0m [1mvirtax.machine.capture[0m[1m{[0m[3motel.name[0m[2m=[0m"virtax.machine.capture" [3mvirtax.machine.id[0m[2m=[0mmch_0d2e579adbe19ed3fd49 [3mvirtax.point.id[0m[2m=[0mpnt_933a0f293e8ce590d860 [3mvirtax.raft.position[0m[2m=[0m18260[1m}[0m[2m:[0m [2mvirtax_worker::link[0m[2m:[0m ordering the storage server [3morder[0m[2m
+[2m2026-12-30T06:11:33.658803Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m answered a layer of memory [3mquestion[0m[2m=[0m3043 [3mlayer[0m[2m=[0mmch_0d2e579adbe19ed3fd49.18f5f3428eb10ff4 [3msegments[0m[2m=[0m0
+[2m2026-12-30T06:11:33.725130Z[0m [32m INFO[0m [1mvirtax.machine.capture[0m[1m{[0m[3motel.name[0m[2m=[0m"virtax.machine.capture" [3mvirtax.machine.id[0m[2m=[0mmch_0d2e579adbe19ed3fd49 [3mvirtax.point.id[0m[2m=[0mpnt_933a0f293e8ce590d860 [3mvirtax.raft.position[0m[2m=[0m18260[1m}[0m[2m:[0m [2mvirtax_worker::link[0m[2m:[0m ordering the storage server to keep a point's
+[2m2026-12-30T06:11:33.727717Z[0m [32m INFO[0m [2mvirtax_worker::work[0m[2m:[0m captured [3mpoint[0m[2m=[0mpnt_933a0f293e8ce590d860 [3mmachine[0m[2m=[0mmch_0d2e579adbe19ed3fd49
+[2m2026-12-30T06:11:33.732003Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m granted a segment [3mquestion[0m[2m=[0m3044 [3mlayer[0m[2m=[0mmemory layer mch_0d2e579adbe19ed3fd49.18f5f3428eb10ff4 [3mon[0m[2m=[0mpool [3mat[0m[2m=[0m11207180288
+[2m2026-12-30T06:11:33.756053Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m answered a layer of memory [3mquestion[0m[2m=[0m3049 [3mlayer[0m[2m=[0mmch_0d2e579adbe19ed3fd49.18f5f3428eb10ff4 [3msegments[0m[2m=[0m1
+[2m2026-12-30T06:11:34.103343Z[0m [32m INFO[0m [1mvirtax.machine.capture[0m[1m{[0m[3motel.name[0m[2m=[0m"virtax.machine.capture" [3mvirtax.machine.id[0m[2m=[0mmch_0d2e579adbe19ed3fd49 [3mvirtax.point.id[0m[2m=[0mpnt_5a99d8636b556f340aba [3mvirtax.raft.position[0m[2m=[0m18268[1m}[0m[2m:[0m [2mvirtax_worker::services::hooks[0m[2m:[0m the guest services were told [3mm
+[2m2026-12-30T06:11:34.110611Z[0m [32m INFO[0m [1mvirtax.machine.capture[0m[1m{[0m[3motel.name[0m[2m=[0m"virtax.machine.capture" [3mvirtax.machine.id[0m[2m=[0mmch_0d2e579adbe19ed3fd49 [3mvirtax.point.id[0m[2m=[0mpnt_5a99d8636b556f340aba [3mvirtax.raft.position[0m[2m=[0m18268[1m}[0m[2m:[0m [2mvirtax_worker::link[0m[2m:[0m ordering the storage server [3morder[0m[2m
+[2m2026-12-30T06:11:34.111441Z[0m [32m INFO[0m [1mvirtax.machine.capture[0m[1m{[0m[3motel.name[0m[2m=[0m"virtax.machine.capture" [3mvirtax.machine.id[0m[2m=[0mmch_0d2e579adbe19ed3fd49 [3mvirtax.point.id[0m[2m=[0mpnt_5a99d8636b556f340aba [3mvirtax.raft.position[0m[2m=[0m18268[1m}[0m[2m:[0m [2mvirtax_worker::work[0m[2m:[0m the disks of a machine held still are frozen,
+[2m2026-12-30T06:11:34.126810Z[0m [32m INFO[0m [1mvirtax.machine.capture[0m[1m{[0m[3motel.name[0m[2m=[0m"virtax.machine.capture" [3mvirtax.machine.id[0m[2m=[0mmch_0d2e579adbe19ed3fd49 [3mvirtax.point.id[0m[2m=[0mpnt_5a99d8636b556f340aba [3mvirtax.raft.position[0m[2m=[0m18268[1m}[0m[2m:[0m [2mvirtax_worker::link[0m[2m:[0m ordering the storage server [3morder[0m[2m
+[2m2026-12-30T06:11:34.140510Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m answered a layer of memory [3mquestion[0m[2m=[0m3056 [3mlayer[0m[2m=[0mmch_0d2e579adbe19ed3fd49.18f5f3429dafc658 [3msegments[0m[2m=[0m0
+[2m2026-12-30T06:11:34.212365Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m granted a segment [3mquestion[0m[2m=[0m3057 [3mlayer[0m[2m=[0mmemory layer mch_0d2e579adbe19ed3fd49.18f5f3429dafc658 [3mon[0m[2m=[0mpool [3mat[0m[2m=[0m12213813248
+[2m2026-12-30T06:11:34.223229Z[0m [32m INFO[0m [1mvirtax.machine.capture[0m[1m{[0m[3motel.name[0m[2m=[0m"virtax.machine.capture" [3mvirtax.machine.id[0m[2m=[0mmch_0d2e579adbe19ed3fd49 [3mvirtax.point.id[0m[2m=[0mpnt_5a99d8636b556f340aba [3mvirtax.raft.position[0m[2m=[0m18268[1m}[0m[2m:[0m [2mvirtax_worker::link[0m[2m:[0m ordering the storage server to keep a point's
+[2m2026-12-30T06:11:34.223405Z[0m [32m INFO[0m [2mvirtax_worker::work[0m[2m:[0m captured [3mpoint[0m[2m=[0mpnt_5a99d8636b556f340aba [3mmachine[0m[2m=[0mmch_0d2e579adbe19ed3fd49
+[2m2026-12-30T06:11:34.254468Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m answered a layer of memory [3mquestion[0m[2m=[0m3062 [3mlayer[0m[2m=[0mmch_0d2e579adbe19ed3fd49.18f5f3429dafc658 [3msegments[0m[2m=[0m1
+[2m2026-12-30T06:11:34.494822Z[0m [32m INFO[0m [1mvirtax.machine.capture[0m[1m{[0m[3motel.name[0m[2m=[0m"virtax.machine.capture" [3mvirtax.machine.id[0m[2m=[0mmch_0d2e579adbe19ed3fd49 [3mvirtax.point.id[0m[2m=[0mpnt_80a3ca69519673122024 [3mvirtax.raft.position[0m[2m=[0m18274[1m}[0m[2m:[0m [2mvirtax_worker::services::hooks[0m[2m:[0m the guest services were told [3mm
+[2m2026-12-30T06:11:34.500874Z[0m [32m INFO[0m [1mvirtax.machine.capture[0m[1m{[0m[3motel.name[0m[2m=[0m"virtax.machine.capture" [3mvirtax.machine.id[0m[2m=[0mmch_0d2e579adbe19ed3fd49 [3mvirtax.point.id[0m[2m=[0mpnt_80a3ca69519673122024 [3mvirtax.raft.position[0m[2m=[0m18274[1m}[0m[2m:[0m [2mvirtax_worker::link[0m[2m:[0m ordering the storage server [3morder[0m[2m
+[2m2026-12-30T06:11:34.501601Z[0m [32m INFO[0m [1mvirtax.machine.capture[0m[1m{[0m[3motel.name[0m[2m=[0m"virtax.machine.capture" [3mvirtax.machine.id[0m[2m=[0mmch_0d2e579adbe19ed3fd49 [3mvirtax.point.id[0m[2m=[0mpnt_80a3ca69519673122024 [3mvirtax.raft.position[0m[2m=[0m18274[1m}[0m[2m:[0m [2mvirtax_worker::work[0m[2m:[0m the disks of a machine held still are frozen,
+[2m2026-12-30T06:11:34.516673Z[0m [32m INFO[0m [1mvirtax.machine.capture[0m[1m{[0m[3motel.name[0m[2m=[0m"virtax.machine.capture" [3mvirtax.machine.id[0m[2m=[0mmch_0d2e579adbe19ed3fd49 [3mvirtax.point.id[0m[2m=[0mpnt_80a3ca69519673122024 [3mvirtax.raft.position[0m[2m=[0m18274[1m}[0m[2m:[0m [2mvirtax_worker::link[0m[2m:[0m ordering the storage server [3morder[0m[2m
+[2m2026-12-30T06:11:34.522432Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m answered a layer of memory [3mquestion[0m[2m=[0m3068 [3mlayer[0m[2m=[0mmch_0d2e579adbe19ed3fd49.18f5f342b973e71e [3msegments[0m[2m=[0m0
+[2m2026-12-30T06:11:34.538686Z[0m [32m INFO[0m [1mvirtax.machine.capture[0m[1m{[0m[3motel.name[0m[2m=[0m"virtax.machine.capture" [3mvirtax.machine.id[0m[2m=[0mmch_0d2e579adbe19ed3fd49 [3mvirtax.point.id[0m[2m=[0mpnt_80a3ca69519673122024 [3mvirtax.raft.position[0m[2m=[0m18274[1m}[0m[2m:[0m [2mvirtax_worker::link[0m[2m:[0m ordering the storage server to keep a point's
+[2m2026-12-30T06:11:34.538775Z[0m [32m INFO[0m [2mvirtax_worker::work[0m[2m:[0m captured [3mpoint[0m[2m=[0mpnt_80a3ca69519673122024 [3mmachine[0m[2m=[0mmch_0d2e579adbe19ed3fd49
+[2m2026-12-30T06:11:34.560875Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m granted a segment [3mquestion[0m[2m=[0m3069 [3mlayer[0m[2m=[0mmemory layer mch_0d2e579adbe19ed3fd49.18f5f342b973e71e [3mon[0m[2m=[0mpool [3mat[0m[2m=[0m12482248704
+[2m2026-12-30T06:11:34.612910Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m answered a layer of memory [3mquestion[0m[2m=[0m3073 [3mlayer[0m[2m=[0mmch_0d2e579adbe19ed3fd49.18f5f342b973e71e [3msegments[0m[2m=[0m1
+[2m2026-12-30T06:11:34.803512Z[0m [32m INFO[0m [1mvirtax.machine.capture[0m[1m{[0m[3motel.name[0m[2m=[0m"virtax.machine.capture" [3mvirtax.machine.id[0m[2m=[0mmch_0d2e579adbe19ed3fd49 [3mvirtax.point.id[0m[2m=[0mpnt_64d093d7edf7f0ee1fe5 [3mvirtax.raft.position[0m[2m=[0m18281[1m}[0m[2m:[0m [2mvirtax_worker::services::hooks[0m[2m:[0m the guest services were told [3mm
+[2m2026-12-30T06:11:34.808808Z[0m [32m INFO[0m [1mvirtax.machine.capture[0m[1m{[0m[3motel.name[0m[2m=[0m"virtax.machine.capture" [3mvirtax.machine.id[0m[2m=[0mmch_0d2e579adbe19ed3fd49 [3mvirtax.point.id[0m[2m=[0mpnt_64d093d7edf7f0ee1fe5 [3mvirtax.raft.position[0m[2m=[0m18281[1m}[0m[2m:[0m [2mvirtax_worker::link[0m[2m:[0m ordering the storage server [3morder[0m[2m
+[2m2026-12-30T06:11:34.810159Z[0m [32m INFO[0m [1mvirtax.machine.capture[0m[1m{[0m[3motel.name[0m[2m=[0m"virtax.machine.capture" [3mvirtax.machine.id[0m[2m=[0mmch_0d2e579adbe19ed3fd49 [3mvirtax.point.id[0m[2m=[0mpnt_64d093d7edf7f0ee1fe5 [3mvirtax.raft.position[0m[2m=[0m18281[1m}[0m[2m:[0m [2mvirtax_worker::work[0m[2m:[0m the disks of a machine held still are frozen,
+[2m2026-12-30T06:11:34.823017Z[0m [32m INFO[0m [1mvirtax.machine.capture[0m[1m{[0m[3motel.name[0m[2m=[0m"virtax.machine.capture" [3mvirtax.machine.id[0m[2m=[0mmch_0d2e579adbe19ed3fd49 [3mvirtax.point.id[0m[2m=[0mpnt_64d093d7edf7f0ee1fe5 [3mvirtax.raft.position[0m[2m=[0m18281[1m}[0m[2m:[0m [2mvirtax_worker::link[0m[2m:[0m ordering the storage server [3morder[0m[2m
+[2m2026-12-30T06:11:34.826717Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m answered a layer of memory [3mquestion[0m[2m=[0m3078 [3mlayer[0m[2m=[0mmch_0d2e579adbe19ed3fd49.18f5f342d0ba4d31 [3msegments[0m[2m=[0m0
+[2m2026-12-30T06:11:34.858401Z[0m [32m INFO[0m [1mvirtax.machine.capture[0m[1m{[0m[3motel.name[0m[2m=[0m"virtax.machine.capture" [3mvirtax.machine.id[0m[2m=[0mmch_0d2e579adbe19ed3fd49 [3mvirtax.point.id[0m[2m=[0mpnt_64d093d7edf7f0ee1fe5 [3mvirtax.raft.position[0m[2m=[0m18281[1m}[0m[2m:[0m [2mvirtax_worker::link[0m[2m:[0m ordering the storage server to keep a point's
+[2m2026-12-30T06:11:34.860611Z[0m [32m INFO[0m [2mvirtax_worker::work[0m[2m:[0m captured [3mpoint[0m[2m=[0mpnt_64d093d7edf7f0ee1fe5 [3mmachine[0m[2m=[0mmch_0d2e579adbe19ed3fd49
+[2m2026-12-30T06:11:34.874150Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m granted a segment [3mquestion[0m[2m=[0m3079 [3mlayer[0m[2m=[0mmemory layer mch_0d2e579adbe19ed3fd49.18f5f342d0ba4d31 [3mon[0m[2m=[0mpool [3mat[0m[2m=[0m12549357568
+[2m2026-12-30T06:11:34.919638Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m answered a layer of memory [3mquestion[0m[2m=[0m3084 [3mlayer[0m[2m=[0mmch_0d2e579adbe19ed3fd49.18f5f342d0ba4d31 [3msegments[0m[2m=[0m1
+[2m2026-12-30T06:11:35.255651Z[0m [32m INFO[0m [1mvirtax.machine.capture[0m[1m{[0m[3motel.name[0m[2m=[0m"virtax.machine.capture" [3mvirtax.machine.id[0m[2m=[0mmch_0d2e579adbe19ed3fd49 [3mvirtax.point.id[0m[2m=[0mpnt_a535392a564811d4c59a [3mvirtax.raft.position[0m[2m=[0m18290[1m}[0m[2m:[0m [2mvirtax_worker::services::hooks[0m[2m:[0m the guest services were told [3mm
+[2m2026-12-30T06:11:35.264714Z[0m [32m INFO[0m [1mvirtax.machine.capture[0m[1m{[0m[3motel.name[0m[2m=[0m"virtax.machine.capture" [3mvirtax.machine.id[0m[2m=[0mmch_0d2e579adbe19ed3fd49 [3mvirtax.point.id[0m[2m=[0mpnt_a535392a564811d4c59a [3mvirtax.raft.position[0m[2m=[0m18290[1m}[0m[2m:[0m [2mvirtax_worker::link[0m[2m:[0m ordering the storage server [3morder[0m[2m
+[2m2026-12-30T06:11:35.266301Z[0m [32m INFO[0m [1mvirtax.machine.capture[0m[1m{[0m[3motel.name[0m[2m=[0m"virtax.machine.capture" [3mvirtax.machine.id[0m[2m=[0mmch_0d2e579adbe19ed3fd49 [3mvirtax.point.id[0m[2m=[0mpnt_a535392a564811d4c59a [3mvirtax.raft.position[0m[2m=[0m18290[1m}[0m[2m:[0m [2mvirtax_worker::work[0m[2m:[0m the disks of a machine held still are frozen,
+[2m2026-12-30T06:11:35.284419Z[0m [32m INFO[0m [1mvirtax.machine.capture[0m[1m{[0m[3motel.name[0m[2m=[0m"virtax.machine.capture" [3mvirtax.machine.id[0m[2m=[0mmch_0d2e579adbe19ed3fd49 [3mvirtax.point.id[0m[2m=[0mpnt_a535392a564811d4c59a [3mvirtax.raft.position[0m[2m=[0m18290[1m}[0m[2m:[0m [2mvirtax_worker::link[0m[2m:[0m ordering the storage server [3morder[0m[2m
+[2m2026-12-30T06:11:35.288318Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m answered a layer of memory [3mquestion[0m[2m=[0m3091 [3mlayer[0m[2m=[0mmch_0d2e579adbe19ed3fd49.18f5f342e30dcba4 [3msegments[0m[2m=[0m0
+[2m2026-12-30T06:11:35.314455Z[0m [32m INFO[0m [1mvirtax.machine.capture[0m[1m{[0m[3motel.name[0m[2m=[0m"virtax.machine.capture" [3mvirtax.machine.id[0m[2m=[0mmch_0d2e579adbe19ed3fd49 [3mvirtax.point.id[0m[2m=[0mpnt_a535392a564811d4c59a [3mvirtax.raft.position[0m[2m=[0m18290[1m}[0m[2m:[0m [2mvirtax_worker::link[0m[2m:[0m ordering the storage server to keep a point's
+[2m2026-12-30T06:11:35.314733Z[0m [32m INFO[0m [2mvirtax_worker::work[0m[2m:[0m captured [3mpoint[0m[2m=[0mpnt_a535392a564811d4c59a [3mmachine[0m[2m=[0mmch_0d2e579adbe19ed3fd49
+[2m2026-12-30T06:11:35.328080Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m granted a segment [3mquestion[0m[2m=[0m3092 [3mlayer[0m[2m=[0mmemory layer mch_0d2e579adbe19ed3fd49.18f5f342e30dcba4 [3mon[0m[2m=[0mpool [3mat[0m[2m=[0m13086228480
+[2m2026-12-30T06:11:35.389974Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m answered a layer of memory [3mquestion[0m[2m=[0m3097 [3mlayer[0m[2m=[0mmch_0d2e579adbe19ed3fd49.18f5f342e30dcba4 [3msegments[0m[2m=[0m1
+[2m2026-12-30T06:11:35.487256Z[0m [32m INFO[0m [1mvirtax.machine.capture[0m[1m{[0m[3motel.name[0m[2m=[0m"virtax.machine.capture" [3mvirtax.machine.id[0m[2m=[0mmch_0d2e579adbe19ed3fd49 [3mvirtax.point.id[0m[2m=[0mpnt_9e593f5157b05ea28f17 [3mvirtax.raft.position[0m[2m=[0m18296[1m}[0m[2m:[0m [2mvirtax_worker::services::hooks[0m[2m:[0m the guest services were told [3mm
+[2m2026-12-30T06:11:35.491378Z[0m [32m INFO[0m [1mvirtax.machine.capture[0m[1m{[0m[3motel.name[0m[2m=[0m"virtax.machine.capture" [3mvirtax.machine.id[0m[2m=[0mmch_0d2e579adbe19ed3fd49 [3mvirtax.point.id[0m[2m=[0mpnt_9e593f5157b05ea28f17 [3mvirtax.raft.position[0m[2m=[0m18296[1m}[0m[2m:[0m [2mvirtax_worker::link[0m[2m:[0m ordering the storage server [3morder[0m[2m
+[2m2026-12-30T06:11:35.494109Z[0m [32m INFO[0m [1mvirtax.machine.capture[0m[1m{[0m[3motel.name[0m[2m=[0m"virtax.machine.capture" [3mvirtax.machine.id[0m[2m=[0mmch_0d2e579adbe19ed3fd49 [3mvirtax.point.id[0m[2m=[0mpnt_9e593f5157b05ea28f17 [3mvirtax.raft.position[0m[2m=[0m18296[1m}[0m[2m:[0m [2mvirtax_worker::work[0m[2m:[0m the disks of a machine held still are frozen,
+[2m2026-12-30T06:11:35.510189Z[0m [32m INFO[0m [1mvirtax.machine.capture[0m[1m{[0m[3motel.name[0m[2m=[0m"virtax.machine.capture" [3mvirtax.machine.id[0m[2m=[0mmch_0d2e579adbe19ed3fd49 [3mvirtax.point.id[0m[2m=[0mpnt_9e593f5157b05ea28f17 [3mvirtax.raft.position[0m[2m=[0m18296[1m}[0m[2m:[0m [2mvirtax_worker::link[0m[2m:[0m ordering the storage server [3morder[0m[2m
+[2m2026-12-30T06:11:35.520205Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m answered a layer of memory [3mquestion[0m[2m=[0m3101 [3mlayer[0m[2m=[0mmch_0d2e579adbe19ed3fd49.18f5f342fe450846 [3msegments[0m[2m=[0m0
+[2m2026-12-30T06:11:35.532770Z[0m [32m INFO[0m [1mvirtax.machine.capture[0m[1m{[0m[3motel.name[0m[2m=[0m"virtax.machine.capture" [3mvirtax.machine.id[0m[2m=[0mmch_0d2e579adbe19ed3fd49 [3mvirtax.point.id[0m[2m=[0mpnt_9e593f5157b05ea28f17 [3mvirtax.raft.position[0m[2m=[0m18296[1m}[0m[2m:[0m [2mvirtax_worker::link[0m[2m:[0m ordering the storage server to keep a point's
+[2m2026-12-30T06:11:35.532953Z[0m [32m INFO[0m [2mvirtax_worker::work[0m[2m:[0m captured [3mpoint[0m[2m=[0mpnt_9e593f5157b05ea28f17 [3mmachine[0m[2m=[0mmch_0d2e579adbe19ed3fd49
+[2m2026-12-30T06:11:35.579603Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m granted a segment [3mquestion[0m[2m=[0m3102 [3mlayer[0m[2m=[0mmemory layer mch_0d2e579adbe19ed3fd49.18f5f342fe450846 [3mon[0m[2m=[0mpool [3mat[0m[2m=[0m13287555072
+[2m2026-12-30T06:11:35.620496Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m answered a layer of memory [3mquestion[0m[2m=[0m3107 [3mlayer[0m[2m=[0mmch_0d2e579adbe19ed3fd49.18f5f342fe450846 [3msegments[0m[2m=[0m1
+[2m2026-12-30T06:11:35.933222Z[0m [32m INFO[0m [1mvirtax.machine.capture[0m[1m{[0m[3motel.name[0m[2m=[0m"virtax.machine.capture" [3mvirtax.machine.id[0m[2m=[0mmch_0d2e579adbe19ed3fd49 [3mvirtax.point.id[0m[2m=[0mpnt_50170995784d9577ac1a [3mvirtax.raft.position[0m[2m=[0m18307[1m}[0m[2m:[0m [2mvirtax_worker::services::hooks[0m[2m:[0m the guest services were told [3mm
+[2m2026-12-30T06:11:35.938082Z[0m [32m INFO[0m [1mvirtax.machine.capture[0m[1m{[0m[3motel.name[0m[2m=[0m"virtax.machine.capture" [3mvirtax.machine.id[0m[2m=[0mmch_0d2e579adbe19ed3fd49 [3mvirtax.point.id[0m[2m=[0mpnt_50170995784d9577ac1a [3mvirtax.raft.position[0m[2m=[0m18307[1m}[0m[2m:[0m [2mvirtax_worker::link[0m[2m:[0m ordering the storage server [3morder[0m[2m
+[2m2026-12-30T06:11:35.938758Z[0m [32m INFO[0m [1mvirtax.machine.capture[0m[1m{[0m[3motel.name[0m[2m=[0m"virtax.machine.capture" [3mvirtax.machine.id[0m[2m=[0mmch_0d2e579adbe19ed3fd49 [3mvirtax.point.id[0m[2m=[0mpnt_50170995784d9577ac1a [3mvirtax.raft.position[0m[2m=[0m18307[1m}[0m[2m:[0m [2mvirtax_worker::work[0m[2m:[0m the disks of a machine held still are frozen,
+[2m2026-12-30T06:11:35.948107Z[0m [32m INFO[0m [1mvirtax.machine.capture[0m[1m{[0m[3motel.name[0m[2m=[0m"virtax.machine.capture" [3mvirtax.machine.id[0m[2m=[0mmch_0d2e579adbe19ed3fd49 [3mvirtax.point.id[0m[2m=[0mpnt_50170995784d9577ac1a [3mvirtax.raft.position[0m[2m=[0m18307[1m}[0m[2m:[0m [2mvirtax_worker::link[0m[2m:[0m ordering the storage server [3morder[0m[2m
+[2m2026-12-30T06:11:35.951430Z[0m [32m INFO[0m [2mvirtax_worker::link[0m[2m:[0m answered a layer of memory [3mquestion[0m[2m=[0m3113 [3mlayer[0m[2m=[0mmch_0d2e579adbe19ed3fd49.18f5f3430bbd6199 [3msegments[0m[2m=[0m0
+1675.41 holdline on worker-0:
+
+1675.76 the kernel of worker-0:
+[    7.029384] Loaded X.509 cert 'sforshee: 00b28ddf47aef9cea7'
+[    7.029509] Loaded X.509 cert 'wens: 61c038651aabdcf94bd0ac7ff06c7248db18c600'
+[   10.040394] loop0: detected capacity change from 0 to 8
+[   10.402727] NET: Registered PF_QIPCRTR protocol family
+[   11.056317] systemd-journald[322]: File /var/log/journal/32e86acd5e684d96a33045121cb91114/user-1000.journal corrupted or uncleanly shut down, renaming and replacing.
+
+1680.04 the cluster says worker-0 is dead
+1715.00 the cluster says worker-0 is dead
+1762.04 the cluster says worker-0 is dead
+1807.18 the cluster says worker-0 is dead
+1855.36 the cluster says worker-0 is dead
+1899.36 the cluster says worker-0 is dead
+2017.53 the cluster says worker-0 is dead
+2062.67 the cluster says worker-0 is dead
+2110.74 the cluster says worker-0 is dead
+2154.77 the cluster says worker-0 is dead
+2202.97 the cluster says worker-0 is dead
+2237.84 the cluster says worker-0 is dead
+2294.98 the cluster says worker-0 is dead
+2330.25 BAD plain-45-1 (mch_d5d0b78219a0bf71c6b5): stopped, CRASHED: x_worker::work[0m[2m:[0m the machine's command ended, and the machine goes off after it [3mmachine[0m[2m=[0mmch_d5d0b78219a0bf71c6b5 [3mnumber[0m[2m=[0m1 [3mhow[0m[2m=[0mSignal("SEGV"), 6 connections were open; its console:
+06:22:17 
+06:22:18 
+06:22:19 
+06:22:20 
+06:22:21 
+06:22:22 
+06:22:23 
+06:22:29 [2m2026-12-30T06:22:29.111248Z[0m [32m INFO[0m [2mvirtax_init::machine[0m[2m:[0m the command ended [3mending[0m[2m=[0mSignal(11)
+06:22:29 │ The machine mch_d5d0b78219a0bf71c6b5 stopped, or its serial port closed
+06:22:29 
+06:22:30 
+
+2330.82 virtax on worker-0:
+[2m2026-12-30T06:22:29.592702Z[0m [32m INFO[0m [2mvirtax_worker::work[0m[2m:[0m the machine's command ended, and the machine goes off after it [3mmachine[0m[2m=[0mmch_d5d0b78219a0bf71c6b5 [3mnumber[0m[2m=[0m1 [3mhow[0m[2m=[0mSignal("SEGV")
+[2m2026-12-30T06:22:29.676418Z[0m [32m INFO[0m [1mvirtax.machine[0m[1m{[0m[3motel.name[0m[2m=[0m"virtax.machine.stop" [3mvirtax.machine.id[0m[2m=[0mmch_d5d0b78219a0bf71c6b5 [3mvirtax.raft.position[0m[2m=[0m24561[1m}[0m[2m:[0m [2mvirtax_worker::vmm[0m[2m:[0m a vmm is ended [3mpid[0m[2m=[0m1480 [3msocket[0m[2m=[0m/run/virtax/vmm/vmm.18f5f3d875423691.sock
+[2m2026-12-30T06:22:29.680073Z[0m [32m INFO[0m [1mvirtax.machine[0m[1m{[0m[3motel.name[0m[2m=[0m"virtax.machine.stop" [3mvirtax.machine.id[0m[2m=[0mmch_d5d0b78219a0bf71c6b5 [3mvirtax.raft.position[0m[2m=[0m24561[1m}[0m[2m:[0m [2mvirtax_worker::work[0m[2m:[0m a region is given up [3mid[0m[2m=[0mmch_d5d0b78219a0bf71c6b5 [3mregion[0m[2m=[0mregion-4 [3moutcome[0m
+[2m2026-12-30T06:22:29.692644Z[0m [32m INFO[0m [1mvirtax.machine[0m[1m{[0m[3motel.name[0m[2m=[0m"virtax.machine.stop" [3mvirtax.machine.id[0m[2m=[0mmch_d5d0b78219a0bf71c6b5 [3mvirtax.raft.position[0m[2m=[0m24561[1m}[0m[2m:[0m [2mvirtax_network::network[0m[2m:[0m the tap is gone [3mtap[0m[2m=[0mvirtax-x853252d
+[2m2026-12-30T06:22:29.697318Z[0m [32m INFO[0m [1mvirtax.machine[0m[1m{[0m[3motel.name[0m[2m=[0m"virtax.machine.stop" [3mvirtax.machine.id[0m[2m=[0mmch_d5d0b78219a0bf71c6b5 [3mvirtax.raft.position[0m[2m=[0m24561[1m}[0m[2m:[0m [2mvirtax_worker::link[0m[2m:[0m ordering the storage server [3morder[0m[2m=[0mDrop { volume: VolumeName("dsk_aec5ad9bb711d25c23c8"), removed:
+[2m2026-12-30T06:22:29.766802Z[0m [32m INFO[0m [2mvirtax_worker::work[0m[2m:[0m the machine is no longer on this worker [3mid[0m[2m=[0mmch_d5d0b78219a0bf71c6b5
+2331.27 holdline on worker-0:
+Starting holdline.service - Holdline, beside virtax...
+2026-12-30T06:21:11.616831Z  WARN holdline::run: waiting for virtax on this node: virtax has no map at /sys/fs/bpf/virtax-net/VIRTAX_CONFIG: `BPF_OBJ_GET` failed: No such file or directory (os error 2)
+Started holdline.service - Holdline, beside virtax.
+2026-12-30T06:21:14.637787Z  WARN holdline::run: waiting for virtax on this node: ip route replace default dev holdline0 table 28535: RTNETLINK answers: No such device
+2026-12-30T06:21:15.661976Z  INFO holdline::node: running beside virtax node=worker-0 role=Worker
+2026-12-30T06:21:15.664270Z  INFO holdline::node: is carried by address=203.0.113.50 carrier="none"
+2026-12-30T06:21:15.673413Z  INFO holdline::node: is carried by address=203.0.113.50 carrier="ingress-0"
+Starting holdline.service - Holdline, beside virtax...
+2026-12-30T06:22:06.274682Z  WARN holdline::run: waiting for virtax on this node: virtax has no map at /sys/fs/bpf/virtax-net/VIRTAX_CONFIG: `BPF_OBJ_GET` failed: No such file or directory (os error 2)
+Started holdline.service - Holdline, beside virtax.
+2026-12-30T06:22:08.287630Z  WARN holdline::run: waiting for virtax on this node: ip route replace default dev holdline0 table 28535: RTNETLINK answers: No such device
+2026-12-30T06:22:09.367717Z  INFO holdline::node: running beside virtax node=worker-0 role=Worker
+2026-12-30T06:22:17.212549Z  INFO holdline::node: is carried by address=203.0.113.50 carrier="ingress-0"
+2026-12-30T06:22:17.361649Z  WARN holdline::keep: no point of it is safe, and what it sends waits: the machine cannot do this in the phase it is in (phase stopped, toward running) machine=mch_079df9d2cddb6d9e32e3
+2026-12-30T06:22:24.430295Z  INFO holdline::keep: is kept again machine=mch_079df9d2cddb6d9e32e3
+2026-12-30T06:22:24.440709Z  INFO holdline::keep: is kept: a point of it is safe machine=mch_079df9d2cddb6d9e32e3 address=10.96.0.2
+
+2331.62 the kernel of worker-0:
+[    7.397698] audit: type=1400 audit(1798611726.313:119): apparmor="STATUS" operation="profile_replace" info="same as current profile, skipping" profile="unconfined" name="rsyslogd" pid=742 comm="apparmor_parser"
+[    7.585455] loop0: detected capacity change from 0 to 8
+[    7.790172] audit: type=1400 audit(1798611726.705:120): apparmor="STATUS" operation="profile_replace" info="same as current profile, skipping" profile="unconfined" name="/usr/lib/snapd/snap-confine" pid=913 comm="apparmor_parser"
+[    7.867955] NET: Registered PF_QIPCRTR protocol family
+[    8.113499] systemd-journald[319]: File /var/log/journal/32e86acd5e684d96a33045121cb91114/user-1000.journal corrupted or uncleanly shut down, renaming and replacing.
+
+2331.62 round 45: tried {'kept': 23, 'plain': 45, 'points': 22}, bad {'points not open': 1, 'plain CRASHED': 1}, 1368 points by hand
+2339.21 the cluster says worker-0 is dead
+2387.17 the cluster says worker-0 is dead
+2422.21 the cluster says worker-0 is dead
+2470.37 the cluster says worker-0 is dead
+2515.47 the cluster says worker-0 is dead
+2563.45 the cluster says worker-0 is dead
+2607.57 the cluster says worker-0 is dead
+2655.57 the cluster says worker-0 is dead
+2699.67 the cluster says worker-0 is dead
+2788.82 the cluster says worker-0 is dead
+2823.94 the cluster says worker-0 is dead
+2912.04 the cluster says worker-0 is dead
+2957.07 the cluster says worker-0 is dead
+3005.36 the cluster says worker-0 is dead
+3040.38 the cluster says worker-0 is dead
+3085.74 round 60: tried {'kept': 30, 'plain': 60, 'points': 30}, bad {'points not open': 1, 'plain CRASHED': 1}, 1744 points by hand
+3089.35 the cluster says worker-0 is dead
+3133.40 the cluster says worker-0 is dead
+3181.55 the cluster says worker-0 is dead
+3226.61 the cluster says worker-0 is dead
+3324.81 the cluster says worker-0 is dead
+3343.72 STARTS PASSED: tried {'kept': 32, 'plain': 64, 'points': 32}, bad {'points not open': 1, 'plain CRASHED': 1}, 1921 points by hand
