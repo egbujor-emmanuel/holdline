@@ -4,13 +4,13 @@
 [![virtax 0.1.26, not patched](https://img.shields.io/badge/virtax-0.1.26%2C_not_patched-10263f)](https://github.com/boxd-sh/virtax)
 [![licences](https://img.shields.io/badge/licences-Apache--2.0_and_GPL--2.0-10263f)](#licences)
 
-**Can a machine lose its server and keep the connections it has open? On virtax, with Holdline, yes.**
+**Holdline keeps a virtual machine's connections to the outside open, even when the server it runs on dies.**
 
 [![Two machines on one server, each with six open connections. The server loses power. The plain machine's six lines are dead. The other's are held for 8.4 seconds, until its copy on the second server goes on with all six, under the same address](docs/images/play.gif)](#check-it-yourself)
 
-Your payment provider lets in one address, and your worker has held a connection to it open since Monday. On Wednesday the server under that worker loses power. The address changes, the connection is gone, and nobody can let you back in before Thursday.
+Many programs stay connected to something outside for hours or days: a payment service, a chat system, a live feed of data. When their server fails, those connections are lost. The program can be started again on another server, but there it has a different address, and a service that only accepts known addresses turns it away.
 
-Holdline gives a [virtax](https://github.com/boxd-sh/virtax) machine an outside address of its own, and keeps the connections the machine has opened: when it is moved, when the server it came from dies, and, with one more label, when its own server dies. virtax is not patched, and nothing is installed in your machine.
+Holdline solves both for machines on [virtax](https://github.com/boxd-sh/virtax). Each machine gets a fixed outside address of its own, and the connections it has opened carry on when it is moved to another server or when the server it came from fails. With a second label they also carry on when its own server fails. You install Holdline beside virtax and add the labels. virtax is not patched, and nothing changes inside your machine.
 
 **The power was cut 158 times more, and every time all six connections went on**, while plain virtax beside it lost all six. 160 were begun, ten in a row on each of 16 of GitHub's computers; in the other 2 a machine never started, so there was nothing to cut. [What happened there](#measured), [the logs](results/in_a_row).
 
@@ -192,7 +192,7 @@ Measured where the servers are virtual machines inside a virtual machine, so tak
 | The same, slowest 1 in 100 | 36 to 83 ms | | 834 to 1,110 ms |
 | Memory writes by a program that never rests | 100 % | | 52 to 61 % |
 
-An address of its own costs a trip through the tunnel. Being kept costs far more, which is why it is a label of its own. A quick answer waits for one point, and a machine that never rests has a point every 2 s. It suits a worker that talks to a bank, not a database. The cluster has work with it too: a kept machine that is idle is one point taken and one removed every 2 s.
+An address of its own costs a trip through the tunnel. Being kept costs far more, which is why it is a label of its own. A quick answer waits for one point, and a machine that never rests has a point every 2 s. It suits a program that sends a little at a time, not a busy database. The cluster has work with it too: a kept machine that is idle is one point taken and one removed every 2 s.
 
 ## What is new here
 
