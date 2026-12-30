@@ -56,7 +56,7 @@ jobs:
           [ "$roomiest" = / ] || { sudo mkdir -p /mnt/rig; sudo ln -s /mnt/rig /var/lib/rig; }
           ls -l /dev/kvm; nproc; free -m; df -h / /mnt
       - name: Make the cluster and put Holdline on it
-        run: sudo try/run.sh up
+        run: sudo VIRTAX=0.1.27 try/run.sh up
       - name: Break things
         env:
           TRIAL: ${{ matrix.it.trial }}
