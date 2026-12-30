@@ -1,0 +1,7 @@
+on Intel(R) Xeon(R) 6975P-C, Linux 7.0.0-1018-aws
+  12.32 own is seen from 203.0.113.50
+  12.50 shared is seen from 10.77.0.20
+  83.92 trips median, us own    434   shared    374   own/shared 1.16   (own [461, 415, 439, 434, 424]   shared [377, 352, 367, 374, 388])
+  83.92 trips p99, us    own   1323   shared   1009   own/shared 1.31   (own [1364, 1445, 1249, 1150, 1323]   shared [1029, 993, 835, 1009, 1052])
+  83.92 down  Mbit/s     own   3013   shared   3923   own/shared 0.77   (own [2466, 3013, 3165, 2852, 3127]   shared [3048, 3949, 3990, 3646, 3923])
+  83.92 up    Mbit/s     own   2560   shared   2016   own/shared 1.27   (own [2690, 2903, 2560, 2544, 2507]   shared [1786, 2104, 2112, 2016, 1746])

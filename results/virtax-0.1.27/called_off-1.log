@@ -1,0 +1,22 @@
+on Intel(R) Xeon(R) 6973P-C, Linux 7.0.0-1020-azure
+   7.44 6 of 6 connections open, from own
+  16.35 its memory was on its way to worker-1: True; its packets were turned: True; the agent saw it leave: True
+  16.35 the move was called off: True; it ended: True; the machine is on worker-0: True
+  24.35 move 1, to worker-1                          own     6 of 6 connections go on, longest silence  4.28 s (tick 4.27, load 4.28), seen from 203.0.113.50
+  24.74 the agent on worker-0 says:
+Starting holdline.service - Holdline, beside virtax...
+Started holdline.service - Holdline, beside virtax.
+2026-12-30T08:37:07.627657Z  INFO holdline::node: running beside virtax node=worker-0 role=Worker
+2026-12-30T08:37:10.294441Z  INFO holdline::node: is carried by address=203.0.113.50 carrier="ingress-0"
+2026-12-30T08:37:10.408792Z  WARN holdline::keep: no point of it is safe, and what it sends waits: the machine cannot do this in the phase it is in (phase stopped, toward running) machine=mch_48071fba149e055c39f9
+2026-12-30T08:37:15.155149Z  INFO holdline::keep: is kept again machine=mch_48071fba149e055c39f9
+2026-12-30T08:37:15.163544Z  INFO holdline::keep: is kept: a point of it is safe machine=mch_48071fba149e055c39f9 address=10.96.0.2
+2026-12-30T08:37:22.884497Z  WARN holdline::keep: no point of it is safe, and what it sends waits: the machine cannot do this in the phase it is in (phase running, toward running) machine=mch_48071fba149e055c39f9
+2026-12-30T08:37:23.242729Z  INFO holdline::node: leaves this worker: it is held until its tap is gone machine="mch_48071fba149e055c39f9"
+2026-12-30T08:37:26.047476Z  INFO holdline::keep: is kept: a point of it is safe machine=mch_48071fba149e055c39f9 address=10.96.0.2
+
+  30.74 worker-0 loses power, with the machine on it
+  32.84 the cluster says worker-0 is dead
+  34.47 from the cut until all answer again          own     6 of 6 connections go on, longest silence  3.54 s (tick 3.53, load 3.54), seen from 203.0.113.50
+  40.47 after it                                     own     6 of 6 connections go on, longest silence  0.62 s (tick 0.62, load 0.52), seen from 203.0.113.50
+  40.47 CALLED OFF PASSED a move was called off after its packets were turned: True; held over it: True; carried on: True

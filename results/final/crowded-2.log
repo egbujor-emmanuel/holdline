@@ -1,0 +1,29 @@
+on Intel(R) Xeon(R) 6975P-C, Linux 7.0.0-1018-aws
+  25.14 200 of 200 connections are open
+  80.27 the neighbour has said that it opens 20,000 connections, and as many in the other's name: True
+ 111.79 200 of 200 connections said more within 31.0 s, 0 are broken, longest silence 11.78 s
+ 111.80 worker-0 loses power; the machine that waits for the address runs on worker-1
+ 120.00 the cluster says worker-0 is dead
+ 159.25 200 of 200 connections said more within 39.2 s, 0 are broken, longest silence 16.86 s
+ 162.59 asked for what is on its second disk, it says 'on the disk\n' after 3.3 s
+ 162.64 ok  the neighbour got to say more than its share
+ 162.64 ok  every connection goes on
+ 162.64 ok  it has every label and tag
+ 162.64 ok  every public port leads to it
+ 162.64 ok  the one that waits got out, and never by the address
+ 162.64 ok  what was written on the second disk is there
+ 162.64 ok  the owner's own point is there
+ 162.64 ok  no point of the agents' is left of the lost one
+ 162.64 ok  no disk is left over
+ 163.27 the agent on worker-1 says:
+2026-12-30T08:28:52.883653Z  INFO holdline::takeover: its server is lost: carrying it on machine=mch_7268805bb580f9a13b66 from=worker-0
+2026-12-30T08:28:52.883669Z  INFO holdline::takeover: its server is lost: carrying it on machine=mch_9ce40149e6cea34584d7 from=worker-0
+2026-12-30T08:28:53.763554Z  WARN holdline::follow: has no address of its own: 203.0.113.50 is mch_0dca4b181fe67a28dbb3's machine=mch_83e3a2f7f6e6615b2822
+2026-12-30T08:28:53.866329Z  INFO holdline::takeover: carried on machine=mch_7268805bb580f9a13b66 as_=mch_2703e4879089484864f8 on=worker-1
+2026-12-30T08:28:53.908720Z  INFO holdline::node: came here with its connections machine=mch_2703e4879089484864f8 flows=4096
+2026-12-30T08:28:54.208283Z  INFO holdline::node: came here with its connections machine=mch_0dca4b181fe67a28dbb3 flows=200
+2026-12-30T08:28:54.236975Z  INFO holdline::takeover: carried on machine=mch_9ce40149e6cea34584d7 as_=mch_0dca4b181fe67a28dbb3 on=worker-1
+2026-12-30T08:28:55.017177Z  INFO holdline::keep: is kept: a point of it is safe machine=mch_2703e4879089484864f8 address=10.96.0.4
+2026-12-30T08:28:56.302927Z  INFO holdline::keep: is kept: a point of it is safe machine=mch_0dca4b181fe67a28dbb3 address=10.96.0.2
+
+ 163.27 CROWDED PASSED

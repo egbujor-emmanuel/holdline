@@ -1,0 +1,38 @@
+on Intel(R) Xeon(R) 6975P-C, Linux 7.0.0-1018-aws
+  15.04 6 of 6 connections open, from own
+  19.14 virtax's worker is stopped on worker-0; the machine on it and the agent beside it run on
+  25.65 the cluster says worker-0 is dead
+  42.68 a copy carries on
+  43.88 until all answer again                       own     6 of 6 connections go on, longest silence 24.93 s (tick 24.93, load 24.92), seen from 203.0.113.50
+  64.61 virtax's worker goes on there
+  79.61 the 15 s after that                          own     6 of 6 connections go on, longest silence  0.77 s (tick 0.75, load 0.77), seen from 203.0.113.50
+  80.06 the old machine ran on for 36.0 s after the cut; noted 170 times behind it and 144 times after
+  80.06   held until a point is safe: 276 1 s after the cut, 286 at its end, 287 at last
+  80.06   let go: 196 1 s after the cut, 196 at its end, 196 at last
+  80.06   left the machine: 196 1 s after the cut, 196 at its end, 196 at last
+  80.06   dropped: no ingress node carries the address: 0 1 s after the cut, 0 at its end, 0 at last
+  80.06   dropped: machine has no address of its own: 0 1 s after the cut, 0 at its end, 0 at last
+  80.62 the agent on worker-0 says:
+Starting holdline.service - Holdline, beside virtax...
+Started holdline.service - Holdline, beside virtax.
+2026-12-30T08:46:40.153713Z  INFO holdline::node: running beside virtax node=worker-0 role=Worker
+2026-12-30T08:46:42.928487Z  INFO holdline::node: is carried by address=203.0.113.50 carrier="ingress-0"
+2026-12-30T08:46:43.025134Z  WARN holdline::keep: no point of it is safe, and what it sends waits: the machine cannot do this in the phase it is in (phase stopped, toward running) machine=mch_b8bbf90ad824076309e5
+2026-12-30T08:46:53.866738Z  INFO holdline::keep: is kept again machine=mch_b8bbf90ad824076309e5
+2026-12-30T08:46:53.871009Z  INFO holdline::keep: is kept: a point of it is safe machine=mch_b8bbf90ad824076309e5 address=10.96.0.2
+2026-12-30T08:47:22.073123Z  WARN holdline::keep: no point of it is safe, and what it sends waits: no answer for 20s machine=mch_b8bbf90ad824076309e5
+2026-12-30T08:47:24.314521Z  INFO holdline::takeover: its server is lost: carrying it on machine=mch_b8bbf90ad824076309e5 from=worker-0
+2026-12-30T08:47:24.800149Z  INFO holdline::takeover: carried on machine=mch_b8bbf90ad824076309e5 as_=mch_6ae9d0ef8e95d765ecba on=worker-1
+2026-12-30T08:47:25.321114Z  WARN holdline::node: is not this worker's to keep any more: what it sends here waits machine=mch_b8bbf90ad824076309e5
+2026-12-30T08:47:25.321646Z  INFO holdline::node: came here with its connections machine=mch_6ae9d0ef8e95d765ecba flows=7
+2026-12-30T08:47:47.523533Z  INFO holdline::node: leaves this worker: it is held until its tap is gone machine="mch_b8bbf90ad824076309e5"
+
+  81.39 the agent on worker-1 says:
+Starting holdline.service - Holdline, beside virtax...
+Started holdline.service - Holdline, beside virtax.
+2026-12-30T08:46:40.221908Z  INFO holdline::node: running beside virtax node=worker-1 role=Worker
+2026-12-30T08:46:43.244008Z  INFO holdline::node: is carried by address=203.0.113.50 carrier="ingress-0"
+2026-12-30T08:47:24.803023Z  INFO holdline::node: came here with its connections machine=mch_6ae9d0ef8e95d765ecba flows=7
+2026-12-30T08:47:25.962717Z  INFO holdline::keep: is kept: a point of it is safe machine=mch_6ae9d0ef8e95d765ecba address=10.96.0.2
+
+  81.39 STALLED PASSED connections held: True; the old one is quiet: True

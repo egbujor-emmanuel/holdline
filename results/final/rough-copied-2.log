@@ -1,0 +1,30 @@
+on INTEL(R) XEON(R) PLATINUM 8573C, Linux 7.0.0-1020-azure
+   8.85 6 of 6 connections open, from own
+   9.81 its public port answers: own
+  21.82 its agent is killed                          own     6 of 6 connections go on, longest silence  2.96 s (tick 2.96, load 1.99), seen from 203.0.113.50
+  22.21 the queue left of a machine long gone is removed
+  28.19 moved live to worker-1                       own     6 of 6 connections go on, longest silence  2.16 s (tick 2.15, load 2.16), seen from 203.0.113.50
+  28.20 the points to carry it on from were taken on worker-1
+  35.78 the agent there is killed                    own     6 of 6 connections go on, longest silence  3.07 s (tick 3.07, load 2.10), seen from 203.0.113.50
+  36.40 what the cluster answers worker-0 is late
+  36.42 worker-1 loses power
+  51.54 when the agent that carries it on was killed, the lost machine was copied
+  51.54 the agent that carries it on is killed, in time; machines now:
+  51.54 [('own', 'running', 'to be running')]
+  51.74 the owner has removed the copy
+  63.75 12 s later there are [] machines, and of the rescue []
+  64.38 the agent on worker-0 says:
+2026-12-30T08:37:50.247883Z  INFO holdline::takeover: its server is lost: carrying it on machine=mch_643476130e1692c168f9 from=worker-1
+holdline.service: Sent signal SIGKILL to main process 5092 (holdline) on client request.
+holdline.service: Main process exited, code=killed, status=9/KILL
+holdline.service: Failed with result 'signal'.
+holdline.service: Consumed 1.562s CPU time.
+holdline.service: Scheduled restart job, restart counter is at 2.
+Starting holdline.service - Holdline, beside virtax...
+Started holdline.service - Holdline, beside virtax.
+2026-12-30T08:37:57.596026Z  INFO holdline::node: running beside virtax node=worker-0 role=Worker
+2026-12-30T08:37:57.596796Z  INFO holdline::node: is carried by address=203.0.113.50 carrier="none"
+2026-12-30T08:37:57.608942Z  INFO holdline::node: is carried by address=203.0.113.50 carrier="ingress-0"
+2026-12-30T08:37:58.609796Z  INFO holdline::takeover: its copy is removed: it is not carried on again machine=mch_643476130e1692c168f9
+
+  64.39 ONE THING AFTER ANOTHER PASSED

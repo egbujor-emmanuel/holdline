@@ -1,0 +1,82 @@
+on Intel(R) Xeon(R) 6975P-C, Linux 7.0.0-1018-aws
+  15.68 12 of 12 connections open, from own, shared
+  22.68 before                                       own     6 of 6 connections go on, longest silence  0.62 s (tick 0.62, load 0.62), seen from 203.0.113.50
+  22.68 before                                       shared  6 of 6 connections go on, longest silence  0.11 s (tick 0.11, load 0.06), seen from 10.77.0.20
+  22.69 worker-0 loses power, with both machines on it
+  33.58 the cluster says worker-0 is dead
+  35.81 from the cut until all answer again          own     6 of 6 connections go on, longest silence 13.07 s (tick 13.05, load 13.07), seen from 203.0.113.50
+  35.81 from the cut until all answer again          shared  0 of 6 connections go on, longest silence 13.13 s (tick 13.13, load 13.13), seen from 10.77.0.20
+  35.83 this one, a load, has been still for 13.1 s; what TCP here says of it:
+State Recv-Q Send-Q Local Address:Port Peer Address:Port Process
+ESTAB 0      263438 203.0.113.200:9000   10.77.0.20:45074 timer:(on,,5)
+	 skmem:(r0,rb131072,t0,tb262144,f3314,w271118,o0,bl0,d0) ts sack cubic wscale:7,10 rto:6464 backoff:5 rtt:1.689/1.688 ato:40 mss:1398 pmtu:1600 rcvmss:536 advmss:1548 cwnd:1 ssthresh:35 bytes_sent:5982498 bytes_retrans:13744 bytes_acked:5898240 bytes_received:14 segs_out:4388 segs_in:196 data_segs_out:4387 data_segs_in:1 send 6621670bps lastsnd:6687 lastrcv:22140 lastack:13156 pacing_rate 675060576bps delivery_rate 865858064bps delivered:4331 app_limited busy:13567ms unacked:51 retrans:1/16 lost:51 dsack_dups:10 rcv_space:15480 rcv_ssthresh:63988 notsent:192924 minrtt:0.31 snd_wnd:362752
+
+  35.84 this one, a tick, has been still for 13.2 s; what TCP here says of it:
+State Recv-Q Send-Q Local Address:Port Peer Address:Port Process
+ESTAB 0      0      203.0.113.200:9000   10.77.0.20:45072
+	 skmem:(r0,rb131072,t0,tb262144,f0,w0,o0,bl0,d0) ts sack cubic wscale:7,10 rto:203 rtt:2.327/2.324 ato:40 mss:1398 pmtu:1600 rcvmss:536 advmss:1548 cwnd:10 bytes_sent:522 bytes_acked:522 bytes_received:536 segs_out:160 segs_in:319 data_segs_out:158 data_segs_in:159 send 48061882bps lastsnd:13182 lastrcv:13182 lastack:13181 pacing_rate 96087632bps delivery_rate 30557376bps delivered:159 app_limited busy:362ms rcv_space:15480 rcv_ssthresh:63988 minrtt:0.366 snd_wnd:64896
+
+  35.84 this one, a tick, has been still for 13.2 s; what TCP here says of it:
+State Recv-Q Send-Q Local Address:Port Peer Address:Port Process
+ESTAB 0      0      203.0.113.200:9000   10.77.0.20:45064
+	 skmem:(r0,rb131072,t0,tb262144,f0,w0,o0,bl0,d0) ts sack cubic wscale:7,10 rto:202 rtt:1.683/1.254 ato:40 mss:1398 pmtu:1600 rcvmss:536 advmss:1548 cwnd:10 bytes_sent:526 bytes_acked:526 bytes_received:540 segs_out:161 segs_in:321 data_segs_out:159 data_segs_in:160 send 66452763bps lastsnd:13185 lastrcv:13185 lastack:13184 pacing_rate 132836456bps delivery_rate 30725272bps delivered:160 app_limited busy:327ms rcv_space:15480 rcv_ssthresh:63988 minrtt:0.364 snd_wnd:64896
+
+  35.85 this one, a tick, has been still for 13.2 s; what TCP here says of it:
+State Recv-Q Send-Q Local Address:Port Peer Address:Port Process
+ESTAB 0      0      203.0.113.200:9000   10.77.0.20:45058
+	 skmem:(r0,rb131072,t0,tb262144,f0,w0,o0,bl0,d0) ts sack cubic wscale:7,10 rto:202 rtt:1.172/0.816 ato:40 mss:1398 pmtu:1600 rcvmss:536 advmss:1548 cwnd:10 bytes_sent:522 bytes_acked:522 bytes_received:536 segs_out:160 segs_in:319 data_segs_out:158 data_segs_in:159 send 95426621bps lastsnd:13196 lastrcv:13196 lastack:13196 pacing_rate 190771848bps delivery_rate 31682712bps delivered:159 app_limited busy:409ms rcv_space:15480 rcv_ssthresh:63988 minrtt:0.353 snd_wnd:64896
+
+  35.86 this one, a load, has been still for 13.2 s; what TCP here says of it:
+State Recv-Q Send-Q Local Address:Port Peer Address:Port Process
+ESTAB 0      263438 203.0.113.200:9000   10.77.0.20:45088 timer:(on,,5)
+	 skmem:(r0,rb131072,t0,tb262144,f3314,w271118,o0,bl0,d0) ts sack cubic wscale:7,10 rto:6464 backoff:5 rtt:1.618/1.673 ato:40 mss:1398 pmtu:1600 rcvmss:536 advmss:1548 cwnd:1 ssthresh:35 bytes_sent:5949116 bytes_retrans:13130 bytes_acked:5865472 bytes_received:14 segs_out:4363 segs_in:194 data_segs_out:4362 data_segs_in:1 send 6912237bps lastsnd:6779 lastrcv:22152 lastack:13213 pacing_rate 704939280bps delivery_rate 695378232bps delivered:4306 app_limited busy:13586ms unacked:51 retrans:1/15 lost:51 dsack_dups:9 rcv_space:15480 rcv_ssthresh:63988 notsent:192924 minrtt:0.386 snd_wnd:362752
+
+  35.86 this one, a tick, has been still for 13.2 s; what TCP here says of it:
+State Recv-Q Send-Q Local Address:Port Peer Address:Port Process
+ESTAB 0      0      203.0.113.200:9000   10.77.0.20:45056
+	 skmem:(r0,rb131072,t0,tb262144,f0,w0,o0,bl0,d0) ts sack cubic wscale:7,10 rto:203 rtt:2.006/1.655 ato:40 mss:1398 pmtu:1600 rcvmss:536 advmss:1548 cwnd:10 bytes_sent:526 bytes_acked:526 bytes_received:540 segs_out:161 segs_in:321 data_segs_out:159 data_segs_in:160 send 55752742bps lastsnd:13207 lastrcv:13207 lastack:13205 pacing_rate 111484640bps delivery_rate 33285712bps delivered:160 app_limited busy:396ms rcv_space:15480 rcv_ssthresh:63988 minrtt:0.336 snd_wnd:64896
+
+  36.64 the ingress nodes kept 28 and 0 packets for own while it was away
+  42.64 after it                                     own     6 of 6 connections go on, longest silence  0.81 s (tick 0.81, load 0.46), seen from 203.0.113.50
+  42.64 after it                                     shared  0 of 6 connections go on, longest silence  6.00 s (tick 6.00, load 6.00), seen from 10.77.0.20
+  42.64 this one, a load, has been still for 20.0 s; what TCP here says of it:
+State Recv-Q Send-Q Local Address:Port Peer Address:Port Process
+ESTAB 0      263438 203.0.113.200:9000   10.77.0.20:45074 timer:(on,6.340ms,6)
+	 skmem:(r0,rb131072,t0,tb262144,f3314,w271118,o0,bl0,d0) ts sack cubic wscale:7,10 rto:12928 backoff:6 rtt:1.689/1.688 ato:40 mss:1398 pmtu:1600 rcvmss:536 advmss:1548 cwnd:1 ssthresh:35 bytes_sent:5983896 bytes_retrans:15142 bytes_acked:5898240 bytes_received:14 segs_out:4389 segs_in:196 data_segs_out:4388 data_segs_in:1 send 6621670bps lastsnd:6588 lastrcv:28954 lastack:19970 pacing_rate 675060576bps delivery_rate 865858064bps delivered:4331 app_limited busy:20381ms unacked:51 retrans:1/17 lost:51 dsack_dups:10 rcv_space:15480 rcv_ssthresh:63988 notsent:192924 minrtt:0.31 snd_wnd:362752
+
+  42.65 this one, a tick, has been still for 20.0 s; what TCP here says of it:
+State Recv-Q Send-Q Local Address:Port Peer Address:Port Process
+ESTAB 0      0      203.0.113.200:9000   10.77.0.20:45072
+	 skmem:(r0,rb131072,t0,tb262144,f0,w0,o0,bl0,d0) ts sack cubic wscale:7,10 rto:203 rtt:2.327/2.324 ato:40 mss:1398 pmtu:1600 rcvmss:536 advmss:1548 cwnd:10 bytes_sent:522 bytes_acked:522 bytes_received:536 segs_out:160 segs_in:319 data_segs_out:158 data_segs_in:159 send 48061882bps lastsnd:19997 lastrcv:19997 lastack:19996 pacing_rate 96087632bps delivery_rate 30557376bps delivered:159 app_limited busy:362ms rcv_space:15480 rcv_ssthresh:63988 minrtt:0.366 snd_wnd:64896
+
+  42.66 this one, a tick, has been still for 20.0 s; what TCP here says of it:
+State Recv-Q Send-Q Local Address:Port Peer Address:Port Process
+ESTAB 0      0      203.0.113.200:9000   10.77.0.20:45064
+	 skmem:(r0,rb131072,t0,tb262144,f0,w0,o0,bl0,d0) ts sack cubic wscale:7,10 rto:202 rtt:1.683/1.254 ato:40 mss:1398 pmtu:1600 rcvmss:536 advmss:1548 cwnd:10 bytes_sent:526 bytes_acked:526 bytes_received:540 segs_out:161 segs_in:321 data_segs_out:159 data_segs_in:160 send 66452763bps lastsnd:20001 lastrcv:20001 lastack:20000 pacing_rate 132836456bps delivery_rate 30725272bps delivered:160 app_limited busy:327ms rcv_space:15480 rcv_ssthresh:63988 minrtt:0.364 snd_wnd:64896
+
+  42.67 this one, a tick, has been still for 20.0 s; what TCP here says of it:
+State Recv-Q Send-Q Local Address:Port Peer Address:Port Process
+ESTAB 0      0      203.0.113.200:9000   10.77.0.20:45058
+	 skmem:(r0,rb131072,t0,tb262144,f0,w0,o0,bl0,d0) ts sack cubic wscale:7,10 rto:202 rtt:1.172/0.816 ato:40 mss:1398 pmtu:1600 rcvmss:536 advmss:1548 cwnd:10 bytes_sent:522 bytes_acked:522 bytes_received:536 segs_out:160 segs_in:319 data_segs_out:158 data_segs_in:159 send 95426621bps lastsnd:20012 lastrcv:20012 lastack:20012 pacing_rate 190771848bps delivery_rate 31682712bps delivered:159 app_limited busy:409ms rcv_space:15480 rcv_ssthresh:63988 minrtt:0.353 snd_wnd:64896
+
+  42.68 this one, a load, has been still for 20.0 s; what TCP here says of it:
+State Recv-Q Send-Q Local Address:Port Peer Address:Port Process
+ESTAB 0      263438 203.0.113.200:9000   10.77.0.20:45088 timer:(on,6.309ms,6)
+	 skmem:(r0,rb131072,t0,tb262144,f3314,w271118,o0,bl0,d0) ts sack cubic wscale:7,10 rto:12928 backoff:6 rtt:1.618/1.673 ato:40 mss:1398 pmtu:1600 rcvmss:536 advmss:1548 cwnd:1 ssthresh:35 bytes_sent:5950514 bytes_retrans:14528 bytes_acked:5865472 bytes_received:14 segs_out:4364 segs_in:194 data_segs_out:4363 data_segs_in:1 send 6912237bps lastsnd:6619 lastrcv:28969 lastack:20030 pacing_rate 704939280bps delivery_rate 695378232bps delivered:4306 app_limited busy:20403ms unacked:51 retrans:1/16 lost:51 dsack_dups:9 rcv_space:15480 rcv_ssthresh:63988 notsent:192924 minrtt:0.386 snd_wnd:362752
+
+  42.68 this one, a tick, has been still for 20.0 s; what TCP here says of it:
+State Recv-Q Send-Q Local Address:Port Peer Address:Port Process
+ESTAB 0      0      203.0.113.200:9000   10.77.0.20:45056
+	 skmem:(r0,rb131072,t0,tb262144,f0,w0,o0,bl0,d0) ts sack cubic wscale:7,10 rto:203 rtt:2.006/1.655 ato:40 mss:1398 pmtu:1600 rcvmss:536 advmss:1548 cwnd:10 bytes_sent:526 bytes_acked:526 bytes_received:540 segs_out:161 segs_in:321 data_segs_out:159 data_segs_in:160 send 55752742bps lastsnd:20024 lastrcv:20024 lastack:20022 pacing_rate 111484640bps delivery_rate 33285712bps delivered:160 app_limited busy:396ms rcv_space:15480 rcv_ssthresh:63988 minrtt:0.336 snd_wnd:64896
+
+  43.09 the agent on worker-1 says:
+Starting holdline.service - Holdline, beside virtax...
+Started holdline.service - Holdline, beside virtax.
+2026-12-30T08:46:59.542770Z  INFO holdline::node: running beside virtax node=worker-1 role=Worker
+2026-12-30T08:47:02.563264Z  INFO holdline::node: is carried by address=203.0.113.50 carrier="ingress-0"
+2026-12-30T08:47:35.846929Z  INFO holdline::takeover: its server is lost: carrying it on machine=mch_c47614cf43aa1974bfc4 from=worker-0
+2026-12-30T08:47:36.293900Z  INFO holdline::takeover: carried on machine=mch_c47614cf43aa1974bfc4 as_=mch_6665b5403fc7b0764120 on=worker-1
+2026-12-30T08:47:36.301801Z  INFO holdline::node: came here with its connections machine=mch_6665b5403fc7b0764120 flows=7
+2026-12-30T08:47:37.152096Z  INFO holdline::keep: is kept: a point of it is safe machine=mch_6665b5403fc7b0764120 address=10.96.0.2
+
+  43.09 SERVER LOST PASSED own held: True; virtax as it is broke: True

@@ -1,0 +1,40 @@
+on Intel(R) Xeon(R) 6973P-C, Linux 7.0.0-1020-azure
+   8.24 6 of 6 connections open, from own
+  18.90 move 1, to worker-1                          own     6 of 6 connections go on, longest silence  1.89 s (tick 1.89, load 1.89), seen from 203.0.113.50
+  25.76 move 2, to worker-0                          own     6 of 6 connections go on, longest silence  1.70 s (tick 1.70, load 1.70), seen from 203.0.113.50
+  32.28 move 3, to worker-1                          own     6 of 6 connections go on, longest silence  1.54 s (tick 1.53, load 1.54), seen from 203.0.113.50
+  38.95 move 4, to worker-0                          own     6 of 6 connections go on, longest silence  1.99 s (tick 1.99, load 1.96), seen from 203.0.113.50
+  45.46 move 5, to worker-1                          own     6 of 6 connections go on, longest silence  1.88 s (tick 1.87, load 1.88), seen from 203.0.113.50
+  52.13 move 6, to worker-0                          own     6 of 6 connections go on, longest silence  2.06 s (tick 2.05, load 2.06), seen from 203.0.113.50
+  58.86 move 7, to worker-1                          own     6 of 6 connections go on, longest silence  2.19 s (tick 2.19, load 2.10), seen from 203.0.113.50
+  65.42 move 8, to worker-0                          own     6 of 6 connections go on, longest silence  1.95 s (tick 1.95, load 1.94), seen from 203.0.113.50
+  72.19 move 9, to worker-1                          own     6 of 6 connections go on, longest silence  2.00 s (tick 1.98, load 2.00), seen from 203.0.113.50
+  78.84 move 10, to worker-0                         own     6 of 6 connections go on, longest silence  1.78 s (tick 1.78, load 1.78), seen from 203.0.113.50
+  85.46 move 11, to worker-1                         own     6 of 6 connections go on, longest silence  2.08 s (tick 2.07, load 2.08), seen from 203.0.113.50
+  92.21 move 12, to worker-0                         own     6 of 6 connections go on, longest silence  2.12 s (tick 2.12, load 1.42), seen from 203.0.113.50
+  92.22 worker-0 loses power, with the machine on it
+  96.43 the cluster says worker-0 is dead
+  98.47 from the cut until all answer again          own     6 of 6 connections go on, longest silence  6.24 s (tick 6.22, load 6.24), seen from 203.0.113.50
+ 104.47 after it                                     own     6 of 6 connections go on, longest silence  0.78 s (tick 0.78, load 0.58), seen from 203.0.113.50
+ 105.05 the agent on worker-1 says:
+2026-12-30T09:28:36.221722Z  WARN holdline::keep: no point of it is safe, and what it sends waits: the machine cannot do this in the phase it is in (phase running, toward running) machine=mch_507d6db6a8fa7868823f
+2026-12-30T09:28:36.234935Z  INFO holdline::node: leaves this worker: it is held until its tap is gone machine="mch_507d6db6a8fa7868823f"
+2026-12-30T09:28:42.944048Z  INFO holdline::node: connections of machines that moved here need their old worker no more untied=27
+2026-12-30T09:28:43.052075Z  INFO holdline::node: connections of machines that moved here need their old worker no more untied=27
+2026-12-30T09:28:43.733699Z  INFO holdline::keep: is kept: a point of it is safe machine=mch_507d6db6a8fa7868823f address=10.96.0.2
+2026-12-30T09:28:49.515409Z  WARN holdline::keep: no point of it is safe, and what it sends waits: the machine cannot do this in the phase it is in (phase running, toward running) machine=mch_507d6db6a8fa7868823f
+2026-12-30T09:28:49.556883Z  INFO holdline::node: leaves this worker: it is held until its tap is gone machine="mch_507d6db6a8fa7868823f"
+2026-12-30T09:28:56.372774Z  INFO holdline::node: connections of machines that moved here need their old worker no more untied=33
+2026-12-30T09:28:57.017611Z  INFO holdline::keep: is kept: a point of it is safe machine=mch_507d6db6a8fa7868823f address=10.96.0.2
+2026-12-30T09:29:02.745950Z  WARN holdline::keep: no point of it is safe, and what it sends waits: the machine cannot do this in the phase it is in (phase running, toward running) machine=mch_507d6db6a8fa7868823f
+2026-12-30T09:29:02.982551Z  INFO holdline::node: leaves this worker: it is held until its tap is gone machine="mch_507d6db6a8fa7868823f"
+2026-12-30T09:29:09.643770Z  INFO holdline::node: connections of machines that moved here need their old worker no more untied=40
+2026-12-30T09:29:10.428551Z  INFO holdline::keep: is kept: a point of it is safe machine=mch_507d6db6a8fa7868823f address=10.96.0.2
+2026-12-30T09:29:16.081524Z  WARN holdline::keep: no point of it is safe, and what it sends waits: the machine cannot do this in the phase it is in (phase running, toward running) machine=mch_507d6db6a8fa7868823f
+2026-12-30T09:29:16.350737Z  INFO holdline::node: leaves this worker: it is held until its tap is gone machine="mch_507d6db6a8fa7868823f"
+2026-12-30T09:29:26.670149Z  INFO holdline::takeover: its server is lost: carrying it on machine=mch_507d6db6a8fa7868823f from=worker-0
+2026-12-30T09:29:27.156575Z  INFO holdline::node: came here with its connections machine=mch_58740aaa124f99755bd6 flows=6
+2026-12-30T09:29:27.168437Z  INFO holdline::takeover: carried on machine=mch_507d6db6a8fa7868823f as_=mch_58740aaa124f99755bd6 on=worker-1
+2026-12-30T09:29:27.870223Z  INFO holdline::keep: is kept: a point of it is safe machine=mch_58740aaa124f99755bd6 address=10.96.0.2
+
+ 105.05 TO AND FRO PASSED 12 moves held: True; carried on: True

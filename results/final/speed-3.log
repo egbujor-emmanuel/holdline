@@ -1,0 +1,7 @@
+on Intel(R) Xeon(R) Platinum 8370C CPU @ 2.80GHz, Linux 7.0.0-1020-azure
+   4.53 shared is seen from 10.77.0.20
+   4.68 own is seen from 203.0.113.50
+  77.09 trips median, us own    556   shared    311   own/shared 1.79   (own [541, 579, 558, 556, 548]   shared [292, 311, 322, 262, 311])
+  77.09 trips p99, us    own   2786   shared   1567   own/shared 1.78   (own [3377, 2786, 2650, 2916, 2695]   shared [1377, 1567, 2009, 1078, 2013])
+  77.09 down  Mbit/s     own   2645   shared   5483   own/shared 0.48   (own [2529, 2767, 2645, 2815, 2607]   shared [5483, 4677, 4335, 5727, 5702])
+  77.09 up    Mbit/s     own   2261   shared   3086   own/shared 0.73   (own [2263, 2112, 2207, 2277, 2261]   shared [3214, 3143, 2703, 3086, 2653])

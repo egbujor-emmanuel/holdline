@@ -1,0 +1,46 @@
+on Intel(R) Xeon(R) 6975P-C, Linux 7.0.0-1018-aws
+  13.04 6 of 6 connections open, from own
+  13.81 its public port answers: own
+  25.59 its agent is killed                          own     6 of 6 connections go on, longest silence  3.00 s (tick 3.00, load 2.16), seen from 203.0.113.50
+  25.84 the queue left of a machine long gone is removed
+  31.92 moved live to worker-1                       own     6 of 6 connections go on, longest silence  2.48 s (tick 2.47, load 2.48), seen from 203.0.113.50
+  31.92 the points to carry it on from were taken on worker-1
+  39.36 the agent there is killed                    own     6 of 6 connections go on, longest silence  3.47 s (tick 3.47, load 2.43), seen from 203.0.113.50
+  39.90 worker-1 loses power
+  55.09 the agent that carries it on is killed, in time; machines now:
+  55.09 [('own', 'stopped', 'to be running')]
+  56.12 its server lost, its rescue killed half way  own     6 of 6 connections go on, longest silence 16.32 s (tick 16.31, load 16.32), seen from 203.0.113.50
+  62.12 after it                                     own     6 of 6 connections go on, longest silence  0.91 s (tick 0.91, load 0.60), seen from 203.0.113.50
+  63.05 its public port answers: own
+  63.34 the agent on worker-0 says:
+2026-12-30T08:48:07.234573Z  INFO holdline::keep: is kept again machine=mch_d9c0aa27f2b019c19337
+2026-12-30T08:48:07.238023Z  INFO holdline::keep: is kept: a point of it is safe machine=mch_d9c0aa27f2b019c19337 address=10.96.0.2
+holdline.service: Sent signal SIGKILL to main process 4377 (holdline) on client request.
+holdline.service: Main process exited, code=killed, status=9/KILL
+holdline.service: Failed with result 'signal'.
+holdline.service: Scheduled restart job, restart counter is at 1.
+Starting holdline.service - Holdline, beside virtax...
+Started holdline.service - Holdline, beside virtax.
+2026-12-30T08:48:17.354077Z  INFO holdline::node: running beside virtax node=worker-0 role=Worker
+2026-12-30T08:48:17.356054Z  INFO holdline::node: is carried by address=203.0.113.50 carrier="none"
+2026-12-30T08:48:17.363540Z  INFO holdline::node: is carried by address=203.0.113.50 carrier="ingress-1"
+2026-12-30T08:48:17.456114Z  INFO holdline::node: is carried by address=203.0.113.50 carrier="ingress-0"
+2026-12-30T08:48:17.605703Z  INFO holdline::keep: is kept: a point of it is safe machine=mch_d9c0aa27f2b019c19337 address=10.96.0.2
+2026-12-30T08:48:24.266034Z  WARN holdline::keep: no point of it is safe, and what it sends waits: the machine cannot do this in the phase it is in (phase running, toward running) machine=mch_d9c0aa27f2b019c19337
+2026-12-30T08:48:24.458194Z  INFO holdline::node: leaves this worker: it is held until its tap is gone machine="mch_d9c0aa27f2b019c19337"
+2026-12-30T08:48:46.384296Z  INFO holdline::takeover: its server is lost: carrying it on machine=mch_d9c0aa27f2b019c19337 from=worker-1
+holdline.service: Main process exited, code=killed, status=9/KILL
+holdline.service: Failed with result 'signal'.
+holdline.service: Scheduled restart job, restart counter is at 2.
+Starting holdline.service - Holdline, beside virtax...
+Started holdline.service - Holdline, beside virtax.
+2026-12-30T08:48:52.862163Z  INFO holdline::node: running beside virtax node=worker-0 role=Worker
+2026-12-30T08:48:52.863495Z  INFO holdline::node: is carried by address=203.0.113.50 carrier="none"
+2026-12-30T08:48:52.919966Z  INFO holdline::node: is carried by address=203.0.113.50 carrier="ingress-1"
+2026-12-30T08:48:52.920266Z  INFO holdline::node: came here with its connections machine=mch_1d6153367fe225796a4e flows=6
+2026-12-30T08:48:52.932794Z  INFO holdline::node: is carried by address=203.0.113.50 carrier="ingress-0"
+2026-12-30T08:48:53.090047Z  INFO holdline::keep: is kept: a point of it is safe machine=mch_1d6153367fe225796a4e address=10.96.0.2
+2026-12-30T08:48:54.004340Z  WARN holdline::takeover: a public port does not lead to the copy: no such public port (port prt_4a13cbeeae45501883b4)
+2026-12-30T08:48:54.021770Z  INFO holdline::takeover: carried on machine=mch_d9c0aa27f2b019c19337 as_=mch_1d6153367fe225796a4e on=worker-0
+
+  63.34 ONE THING AFTER ANOTHER PASSED

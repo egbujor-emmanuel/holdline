@@ -1,7 +1,7 @@
 # Holdline
 
 [![trials](https://github.com/egbujor-emmanuel/holdline/actions/workflows/trials.yml/badge.svg)](https://github.com/egbujor-emmanuel/holdline/actions/workflows/trials.yml)
-[![virtax 0.1.26, not patched](https://img.shields.io/badge/virtax-0.1.26%2C_not_patched-10263f)](https://github.com/boxd-sh/virtax)
+[![virtax 0.1.26 and 0.1.27, not patched](https://img.shields.io/badge/virtax-0.1.26_and_0.1.27%2C_not_patched-10263f)](https://github.com/boxd-sh/virtax)
 [![licences](https://img.shields.io/badge/licences-Apache--2.0_and_GPL--2.0-10263f)](#licences)
 
 **Holdline keeps a virtual machine's connections to the outside open, even when its server fails.**
@@ -21,7 +21,8 @@ Holdline solves both for machines on [virtax](https://github.com/boxd-sh/virtax)
 | **[Five-minute tour](JUDGES.md)** | What to run and what it shows, minute by minute |
 | **[Check it yourself](#check-it-yourself)** | One command makes the servers, one cuts the power |
 | **[How it works](docs/how-it-works.md)** | The path of a packet, and the rules that keep two copies from ever speaking at once |
-| **[Every result, unedited](results)** | 48 logs, with what the agents wrote meanwhile |
+| **[Every result, unedited](results)** | 116 logs, with what the agents wrote meanwhile |
+| **Two faults found in virtax** | Building this turned up both, and virtax's developers have confirmed them and are fixing them: [a wait of 30 seconds](https://github.com/boxd-sh/virtax/issues/3107) and [a snapshot that is never ready](https://github.com/boxd-sh/virtax/issues/3108) |
 
 [![Demo film, 2 minutes 44 seconds](docs/images/film.png)](https://github.com/egbujor-emmanuel/holdline/releases/download/film/holdline.mp4)
 
@@ -79,6 +80,7 @@ Every fault is real: the power of a virtual server is cut with `SIGKILL`, a cabl
 | Then the node that carries its address is cut off from the cluster, though not from the outside | 6 of 6, 0.9 s | not on its way: the worker sends by itself |  |
 | Then the node that carries it next loses power | 6 of 6, 0.9 s | not on its way |  |
 | A machine that is kept is moved live to the other server and back, twelve times in a row, and then loses the server it is on | 6 of 6 every time, at most 2.5 to 2.7 s for a move, 7.4 to 8.3 s for the loss |  | [1](results/to_and_fro-1.log) [2](results/to_and_fro-2.log) [3](results/to_and_fro-3.log) |
+| virtax calls a live move off after it has turned the packets to the other server. Then the server the machine stayed on loses power | 6 of 6, 4.0 to 5.2 s for the move, 4.2 to 11.3 s for the loss |  | [1](results/final/called_off-1.log) [2](results/final/called_off-2.log) [3](results/final/called_off-3.log) |
 | The server under the machine loses power | 6 of 6, 4.0 to 8.4 s | 0 of 6, the machine is gone | [1](results/server_lost-1.log) [2](results/server_lost-2.log) [3](results/server_lost-3.log) |
 | The server is cut off and runs on, so there are two of the machine until the cable is back | 6 of 6, 4.4 to 12.2 s; the old one sends nothing |  | [1](results/cut_off-1.log) [2](results/cut_off-2.log) [3](results/cut_off-3.log) |
 | virtax itself stops on the server and goes on later, while the machine and the agent beside it never stop | 6 of 6, 20.7 to 26.1 s; the old one sends nothing |  | [1](results/stalled-1.log) [2](results/stalled-2.log) [3](results/stalled-3.log) |
@@ -89,6 +91,7 @@ Every fault is real: the power of a virtual server is cut with `SIGKILL`, a cabl
 | Machines send from their first instant | 0 of 3,710 packets under another address |  | [1](results/first_packet-1.log) [2](results/first_packet-2.log) [3](results/first_packet-3.log) |
 
 Silence is the longest any connection had to wait, over three runs of each. Most of it after a lost server is virtax's own wait before it calls a server dead: 30 s unless you set `dead_after`. The trials set it to 10 s. Four connections in six carry a number and its echo. Two are downloads, and one of those goes on when the machine has acknowledged more of it.
+The table is from one run, and its row on a move called off is from a later one. After the first, the code was reviewed once more and corrected, and every trial was run another three times on the code as it is now: all 45 passed, and `speed` and `cost` were measured again ([the run](https://github.com/egbujor-emmanuel/holdline/actions/runs/52710527598), [the logs](results/final)). So did all 15, once each, on virtax 0.1.27 ([the run](https://github.com/egbujor-emmanuel/holdline/actions/runs/52710688320), [the logs](results/virtax-0.1.27)).
 
 A server that loses power, `server_lost`, was also begun 160 times more, ten in a row on each of 16 computers ([one run](https://github.com/egbujor-emmanuel/holdline/actions/runs/52647588860), [another](https://github.com/egbujor-emmanuel/holdline/actions/runs/52654302366), [the logs](results/in_a_row)). In 158 the power was cut, and all six connections went on every time, after 2.5 to 13.6 s, half of the times within 6.0 s. In the other 2, one of the machines never got its connections open, so no power was cut. One log says why: the program in the machine that was to be kept crashed as it started. Plain machines do that as well: on servers that had just come back from a power cut, 3 of 240 without a label crashed in the same way, and none of 120 with Holdline's ([the logs](results/starts)).
 
@@ -206,9 +209,9 @@ An address of its own costs a trip through the tunnel. Being kept costs far more
 
 | What is judged | Where to see it |
 |---|---|
-| What it does with virtax | [Every part of virtax it uses](#every-part-of-virtax-it-uses), beside a virtax that is not patched |
+| What it does with virtax | [Every part of virtax it uses](#every-part-of-virtax-it-uses), beside a virtax that is not patched, and two faults in it, [one](https://github.com/boxd-sh/virtax/issues/3107) and [two](https://github.com/boxd-sh/virtax/issues/3108), that its developers have confirmed |
 | How hard the problem is | [Why two copies never both speak](#why-two-copies-never-both-speak), and [how it works](docs/how-it-works.md) in full |
-| How well it is built | [42 runs on GitHub's machines](https://github.com/egbujor-emmanuel/holdline/actions/runs/52632958402), 75 tests of which eight run the packet programs in the kernel, and [every log](results) |
+| How well it is built | [42 runs on GitHub's machines](https://github.com/egbujor-emmanuel/holdline/actions/runs/52632958402), 78 tests of which nine run the packet programs in the kernel, and [every log](results) |
 
 ## Where things are
 

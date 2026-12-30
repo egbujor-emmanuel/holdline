@@ -1,0 +1,29 @@
+on Intel(R) Xeon(R) 6975P-C, Linux 7.0.0-1018-aws
+  14.84 6 of 6 connections open, from own
+  15.55 its public port answers: own
+  27.32 its agent is killed                          own     6 of 6 connections go on, longest silence  3.41 s (tick 3.41, load 2.52), seen from 203.0.113.50
+  27.65 the queue left of a machine long gone is removed
+  33.59 moved live to worker-1                       own     6 of 6 connections go on, longest silence  2.49 s (tick 2.48, load 2.49), seen from 203.0.113.50
+  33.60 the points to carry it on from were taken on worker-1
+  41.11 the agent there is killed                    own     6 of 6 connections go on, longest silence  2.58 s (tick 2.58, load 2.03), seen from 203.0.113.50
+  41.62 what the cluster answers worker-0 is late
+  41.63 worker-1 loses power
+  60.18 when the agent that carries it on was killed, the lost machine was copied
+  60.18 the agent that carries it on is killed, in time; machines now:
+  60.19 [('own', 'running', 'to be running')]
+  60.35 the owner has removed the copy
+  72.36 12 s later there are [] machines, and of the rescue []
+  72.91 the agent on worker-0 says:
+2026-12-30T08:27:09.259556Z  INFO holdline::takeover: its server is lost: carrying it on machine=mch_16a59df6e360d080a924 from=worker-1
+holdline.service: Sent signal SIGKILL to main process 5147 (holdline) on client request.
+holdline.service: Main process exited, code=killed, status=9/KILL
+holdline.service: Failed with result 'signal'.
+holdline.service: Scheduled restart job, restart counter is at 2.
+Starting holdline.service - Holdline, beside virtax...
+Started holdline.service - Holdline, beside virtax.
+2026-12-30T08:27:16.495249Z  INFO holdline::node: running beside virtax node=worker-0 role=Worker
+2026-12-30T08:27:16.495849Z  INFO holdline::node: is carried by address=203.0.113.50 carrier="none"
+2026-12-30T08:27:16.596614Z  INFO holdline::node: is carried by address=203.0.113.50 carrier="ingress-0"
+2026-12-30T08:27:17.501855Z  INFO holdline::takeover: its copy is removed: it is not carried on again machine=mch_16a59df6e360d080a924
+
+  72.92 ONE THING AFTER ANOTHER PASSED

@@ -1,0 +1,29 @@
+on INTEL(R) XEON(R) PLATINUM 8573C, Linux 7.0.0-1020-azure
+  17.17 200 of 200 connections are open
+  77.13 the neighbour has said that it opens 20,000 connections, and as many in the other's name: True
+ 111.62 200 of 200 connections said more within 34.0 s, 0 are broken, longest silence 11.76 s
+ 111.64 worker-0 loses power; the machine that waits for the address runs on worker-1
+ 113.13 the cluster says worker-0 is dead
+ 151.77 200 of 200 connections said more within 38.6 s, 0 are broken, longest silence 15.60 s
+ 154.32 asked for what is on its second disk, it says 'on the disk\n' after 2.6 s
+ 154.36 ok  the neighbour got to say more than its share
+ 154.36 ok  every connection goes on
+ 154.36 ok  it has every label and tag
+ 154.36 ok  every public port leads to it
+ 154.36 ok  the one that waits got out, and never by the address
+ 154.36 ok  what was written on the second disk is there
+ 154.36 ok  the owner's own point is there
+ 154.36 ok  no point of the agents' is left of the lost one
+ 154.36 ok  no disk is left over
+ 155.11 the agent on worker-1 says:
+2026-12-30T08:28:56.364978Z  INFO holdline::takeover: its server is lost: carrying it on machine=mch_a6698f6f8416d4ae97d1 from=worker-0
+2026-12-30T08:28:56.365075Z  INFO holdline::takeover: its server is lost: carrying it on machine=mch_0951ac81750237473a1f from=worker-0
+2026-12-30T08:28:57.411122Z  WARN holdline::follow: has no address of its own: 203.0.113.50 is mch_5c94e92d2ed15cce21d2's machine=mch_248e07b6f32bab37384b
+2026-12-30T08:28:57.737434Z  INFO holdline::takeover: carried on machine=mch_a6698f6f8416d4ae97d1 as_=mch_5c94e92d2ed15cce21d2 on=worker-1
+2026-12-30T08:28:57.838482Z  INFO holdline::takeover: carried on machine=mch_0951ac81750237473a1f as_=mch_aa4216df6238bdc95b39 on=worker-1
+2026-12-30T08:28:57.885002Z  INFO holdline::node: came here with its connections machine=mch_5c94e92d2ed15cce21d2 flows=200
+2026-12-30T08:28:57.911062Z  INFO holdline::node: came here with its connections machine=mch_aa4216df6238bdc95b39 flows=4096
+2026-12-30T08:28:58.712837Z  INFO holdline::keep: is kept: a point of it is safe machine=mch_5c94e92d2ed15cce21d2 address=10.96.0.2
+2026-12-30T08:28:59.328021Z  INFO holdline::keep: is kept: a point of it is safe machine=mch_aa4216df6238bdc95b39 address=10.96.0.4
+
+ 155.11 CROWDED PASSED

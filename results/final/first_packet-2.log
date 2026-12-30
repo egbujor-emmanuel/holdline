@@ -1,0 +1,7 @@
+on Intel(R) Xeon(R) 6975P-C, Linux 7.0.0-1018-aws
+  11.04 a machine without labels sends from {'10.77.0.20'}
+  16.15 started with holdline: 311 datagrams from number 34 on, 0 missing between them, 0 not from 203.0.113.50
+  25.81 started with holdline, holdline-keep: 314 datagrams from number 34 on, 0 missing between them, 0 not from 203.0.113.50
+  30.52 started with holdline: 309 datagrams from number 34 on, 0 missing between them, 0 not from 203.0.113.50
+  39.96 started with holdline, holdline-keep: 303 datagrams from number 34 on, 0 missing between them, 0 not from 203.0.113.50
+  40.26 FROM THE FIRST PACKET PASSED
